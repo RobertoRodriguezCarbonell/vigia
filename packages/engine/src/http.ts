@@ -1,3 +1,6 @@
+import { isIP } from "node:net";
+import { connect as connectTls } from "node:tls";
+
 /** Everything a check needs to run, with no database in sight. */
 export type CheckRequest = {
   type: "http";
@@ -14,6 +17,8 @@ export type CheckOutcome = {
   /** Time until the response arrived, or null when none did. */
   latencyMs: number | null;
   message: string;
+  /** When the site's TLS certificate expires, if it has one and it could be read. */
+  certificateExpiresAt?: Date | null;
 };
 
 /** Runs a check against the network. Tests swap in a fake. */
@@ -59,12 +64,18 @@ export const runHttpCheck: CheckRunner = async (request) => {
     }
     if (request.expectedText === null) {
       await response.body?.cancel();
-      return { status: "up", latencyMs, message: summary };
+    } else if (!(await readStart(response)).includes(request.expectedText)) {
+      return {
+        status: "down",
+        latencyMs,
+        message: `${summary}, but the expected text was not found`,
+      };
     }
-    const body = await readStart(response);
-    return body.includes(request.expectedText)
-      ? { status: "up", latencyMs, message: summary }
-      : { status: "down", latencyMs, message: `${summary}, but the expected text was not found` };
+    const certificateExpiresAt = await readCertificateExpiry(
+      new URL(request.url),
+      request.timeoutMs,
+    );
+    return { status: "up", latencyMs, message: summary, certificateExpiresAt };
   } catch (error) {
     return { status: "down", latencyMs: null, message: describeFailure(error, request.timeoutMs) };
   }
@@ -97,4 +108,35 @@ function describeFailure(error: unknown, timeoutMs: number): string {
   const { code, message } = (cause ?? {}) as { code?: unknown; message?: unknown };
   const reason = [code, message].find((detail) => typeof detail === "string" && detail !== "");
   return reason ? `Could not connect (${reason})` : "Could not connect";
+}
+
+/**
+ * Asks the site for its TLS certificate and returns when it expires, or null
+ * when there is none to read. Whether the certificate is trusted is not judged
+ * here: the request itself already fails on one that is not.
+ */
+export function readCertificateExpiry(url: URL, timeoutMs: number): Promise<Date | null> {
+  if (url.protocol !== "https:") return Promise.resolve(null);
+  // URL keeps the brackets around an IPv6 address; the socket does not want them.
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+
+  return new Promise((resolve) => {
+    const socket = connectTls({
+      host,
+      port: Number(url.port) || 443,
+      // An IP address is not a valid server name to ask for.
+      servername: isIP(host) ? undefined : host,
+      rejectUnauthorized: false,
+    });
+    const finish = (expiry: Date | null) => {
+      socket.destroy();
+      resolve(expiry);
+    };
+    socket.setTimeout(timeoutMs, () => finish(null));
+    socket.once("error", () => finish(null));
+    socket.once("secureConnect", () => {
+      const expiry = new Date(socket.getPeerCertificate().valid_to);
+      finish(Number.isNaN(expiry.getTime()) ? null : expiry);
+    });
+  });
 }

@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -24,8 +25,14 @@ export const ticks = pgTable(
 
 export type MonitorType = "http";
 
-/** `pending` until the first check finishes. */
-export type MonitorStatus = "pending" | "up" | "down";
+/**
+ * `pending` until the first check finishes. `degraded` answers, but slowly or
+ * with a certificate about to expire. `paused` is not checked at all.
+ */
+export type MonitorStatus = "pending" | "up" | "degraded" | "down" | "paused";
+
+/** What a single check can conclude. */
+export type CheckStatus = "up" | "degraded" | "down";
 
 /** What an HTTP monitor needs to know, beyond what every monitor has. */
 export type HttpMonitorConfig = {
@@ -45,6 +52,12 @@ export const monitors = pgTable(
     config: jsonb("config").$type<HttpMonitorConfig>().notNull(),
     intervalSeconds: integer("interval_seconds").notNull(),
     timeoutSeconds: integer("timeout_seconds").notNull(),
+    /** How many more times a failed check is tried before the monitor counts as down. */
+    retries: integer("retries").notNull().default(2),
+    /** A slower answer than this is degraded. Null when no answer is too slow. */
+    slowThresholdMs: integer("slow_threshold_ms"),
+    /** A certificate expiring within this many days is degraded. */
+    certExpiryDays: integer("cert_expiry_days").notNull().default(14),
     status: text("status").$type<MonitorStatus>().notNull().default("pending"),
     /** A tick claims the monitor by pushing this into the future. */
     nextCheckAt: timestamp("next_check_at", { withTimezone: true, mode: "date" }).notNull(),
@@ -65,13 +78,37 @@ export const checkResults = pgTable(
     monitorId: uuid("monitor_id")
       .notNull()
       .references(() => monitors.id, { onDelete: "cascade" }),
-    status: text("status").$type<"up" | "down">().notNull(),
+    status: text("status").$type<CheckStatus>().notNull(),
     /** Null when there was no response to time. */
     latencyMs: integer("latency_ms"),
     message: text("message").notNull(),
     checkedAt: timestamp("checked_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [index("check_results_monitor_checked_at_idx").on(table.monitorId, table.checkedAt)],
+);
+
+/** One row per confirmed outage: opened when a monitor goes down, closed when it stops being down. */
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    monitorId: uuid("monitor_id")
+      .notNull()
+      .references(() => monitors.id, { onDelete: "cascade" }),
+    /** What the failing check said when the incident opened. */
+    reason: text("reason").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull(),
+    /** Null while the incident is open. */
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+    durationSeconds: integer("duration_seconds"),
+  },
+  (table) => [
+    index("incidents_monitor_started_at_idx").on(table.monitorId, table.startedAt),
+    // A monitor has at most one open incident, even if two ticks race.
+    uniqueIndex("incidents_one_open_per_monitor_idx")
+      .on(table.monitorId)
+      .where(sql`${table.resolvedAt} is null`),
+  ],
 );
 
 /** The languages Vigía is translated into. */

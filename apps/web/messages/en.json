@@ -12,7 +12,9 @@
     "status": {
       "pending": "Pending",
       "up": "Up",
-      "down": "Down"
+      "degraded": "Degraded",
+      "down": "Down",
+      "paused": "Paused"
     },
     "databaseUnreachable": "The database cannot be reached",
     "databaseHelp": "Check that the database is running and that DATABASE_URL is set.",
@@ -57,6 +59,21 @@
         "label": "Expected text",
         "help": "Optional. The site counts as down if the response does not contain this text.",
         "error": "Use a shorter text, up to 1000 characters."
+      },
+      "retries": {
+        "label": "Retries",
+        "help": "How many more times a failed check is tried, a few seconds apart, before the site counts as down.",
+        "error": "Enter a whole number between 0 and {maxRetries}."
+      },
+      "slowThresholdMs": {
+        "label": "Slow from (milliseconds)",
+        "help": "Optional. A slower answer shows the site as degraded, not down.",
+        "error": "Enter a whole number between {minSlowThresholdMs} and {maxSlowThresholdMs}, or leave it blank."
+      },
+      "certExpiryDays": {
+        "label": "Certificate warning (days)",
+        "help": "The site shows as degraded when its certificate expires within this many days. With 0 there is no warning.",
+        "error": "Enter a whole number between 0 and {maxCertExpiryDays}."
       }
     }
   },

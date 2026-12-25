@@ -107,7 +107,14 @@ export default async function DashboardPage() {
   );
 }
 
-const toneClass = { up: "bg-up", down: "bg-down", pending: "bg-pending" } as const;
+// Paused is a hollow dot: nothing is being watched.
+const toneClass = {
+  pending: "bg-pending",
+  up: "bg-up",
+  degraded: "bg-degraded",
+  down: "bg-down",
+  paused: "border border-muted",
+} as const;
 
 function Notice(props: { tone: keyof typeof toneClass; title: string; help: string }) {
   return (
