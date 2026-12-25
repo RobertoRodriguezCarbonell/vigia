@@ -21,7 +21,7 @@ and Postgres, and applies the database migrations.
 
 ## Develop
 
-You need Node 22 or newer, pnpm and Docker.
+You need Node 22.9 or newer, pnpm and Docker.
 
 ```sh
 pnpm install
@@ -40,8 +40,8 @@ pnpm dev                        # web app on :3000 and the worker
 | `pnpm db:generate` | Create a migration after changing the database schema     |
 
 Tests run against a real Postgres. Each test file gets its own throwaway
-database, so they never touch your development data. Point them elsewhere with
-`TEST_DATABASE_URL`.
+database, so they never touch your development data. They use the
+`DATABASE_URL` from your `.env`; point them elsewhere with `TEST_DATABASE_URL`.
 
 ## What is where
 

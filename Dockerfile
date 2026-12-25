@@ -24,11 +24,11 @@ ENV NODE_ENV=production \
     VIGIA_MIGRATIONS_DIR=/app/migrations
 WORKDIR /app
 
-COPY --from=build /repo/apps/web/.next/standalone ./
-COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
-COPY --from=build /repo/apps/web/public ./apps/web/public
-COPY --from=build /repo/apps/worker/dist ./worker
-COPY --from=build /repo/packages/db/drizzle ./migrations
+COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
+COPY --from=build --chown=node:node /repo/apps/worker/dist ./worker
+COPY --from=build --chown=node:node /repo/packages/db/drizzle ./migrations
 
 USER node
 EXPOSE 3000

@@ -1,17 +1,19 @@
 name: CI
 
+# Every push is checked. Pull requests are checked too when they come from a
+# fork, where the push event does not run in this repository.
 on:
   push:
-    branches: [main]
   pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     name: Lint, types, tests and build
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -49,6 +51,7 @@ jobs:
 
   docker:
     name: Docker image builds
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

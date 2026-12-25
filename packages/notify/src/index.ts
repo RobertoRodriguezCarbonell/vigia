@@ -1,5 +1,3 @@
-/**
- * Notification channels live here. Each channel will be an adapter with the
- * same interface; the first one (webhook) arrives with state-change notifications.
- */
-export type NotificationKind = "down" | "recovered" | "degraded";
+// Notification channels live here. The first one (webhook) arrives with
+// state-change notifications; until then the package is intentionally empty.
+export {};

@@ -36,7 +36,13 @@ export async function migrate(
   await client.connect();
   try {
     await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
-    await drizzleMigrate(drizzle(client), { migrationsFolder });
+    try {
+      await drizzleMigrate(drizzle(client), { migrationsFolder });
+    } finally {
+      // Release explicitly: behind a connection pooler, closing the client
+      // does not close the server session that holds the lock.
+      await client.query("select pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+    }
   } finally {
     await client.end();
   }
@@ -53,7 +59,6 @@ export function resolveMigrationsFolder(): string {
   const candidates = [
     path.resolve(process.cwd(), "packages/db/drizzle"),
     path.resolve(process.cwd(), "../../packages/db/drizzle"),
-    path.resolve(process.cwd(), "../db/drizzle"),
   ];
   try {
     const here = path.dirname(fileURLToPath(import.meta.url));

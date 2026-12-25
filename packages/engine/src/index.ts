@@ -1,8 +1,8 @@
 import { type Database, schema } from "@vigia/db";
 import { desc } from "drizzle-orm";
 
-/** What triggered a tick: the long-running worker, a platform schedule or an external caller. */
-export type TickSource = "worker" | "schedule" | "external";
+/** What triggered a tick. Only the long-running worker exists so far. */
+export type TickSource = "worker";
 
 export type TickOptions = {
   source: TickSource;

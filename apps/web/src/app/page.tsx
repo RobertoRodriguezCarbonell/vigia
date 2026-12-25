@@ -15,7 +15,8 @@ async function readInstallation(): Promise<Installation> {
   try {
     const { lastTickAt } = await getEngineStatus(db);
     return { database: "connected", lastTickAt };
-  } catch {
+  } catch (error) {
+    console.error("Could not read the installation status:", error);
     return { database: "unreachable" };
   }
 }
