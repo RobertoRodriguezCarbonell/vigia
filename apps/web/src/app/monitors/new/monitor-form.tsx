@@ -1,0 +1,81 @@
+"use client";
+
+import type { MonitorField } from "@vigia/engine";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { type InputHTMLAttributes, useActionState } from "react";
+import { addMonitor } from "./actions";
+import type { MonitorFormState } from "./form-data";
+
+type Limits = {
+  minIntervalSeconds: number;
+  maxIntervalSeconds: number;
+  minTimeoutSeconds: number;
+  maxTimeoutSeconds: number;
+};
+
+export function MonitorForm(props: { defaults: MonitorFormState["values"]; limits: Limits }) {
+  const t = useTranslations("NewMonitor");
+  const [state, formAction, pending] = useActionState(addMonitor, {
+    values: props.defaults,
+    invalid: [],
+    notSaved: false,
+  });
+  const { limits } = props;
+
+  const field = (name: MonitorField, input: InputHTMLAttributes<HTMLInputElement> = {}) => {
+    const invalid = state.invalid.includes(name);
+    return (
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={name} className="text-sm font-medium">
+          {t(`fields.${name}.label`)}
+        </label>
+        <input
+          id={name}
+          name={name}
+          defaultValue={state.values[name] ?? ""}
+          aria-invalid={invalid}
+          aria-describedby={`${name}-help`}
+          className="rounded-md border border-line bg-transparent px-3 py-2 outline-none focus-visible:border-ink aria-invalid:border-down"
+          {...input}
+        />
+        <p id={`${name}-help`} className={`text-sm ${invalid ? "text-down" : "text-muted"}`}>
+          {invalid ? t(`fields.${name}.error`, limits) : t(`fields.${name}.help`, limits)}
+        </p>
+      </div>
+    );
+  };
+
+  return (
+    // The server has the last word on validation, and says it in the visitor's language.
+    <form action={formAction} noValidate className="flex flex-col gap-6">
+      {field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })}
+      {field("name")}
+      <div className="grid gap-6 sm:grid-cols-2">
+        {field("intervalSeconds", { inputMode: "numeric" })}
+        {field("timeoutSeconds", { inputMode: "numeric" })}
+      </div>
+      {field("acceptedStatusCodes")}
+      {field("expectedText")}
+
+      {state.notSaved && (
+        <p role="alert" className="text-sm text-down">
+          {t("notSaved")}
+        </p>
+      )}
+
+      <div className="flex items-center gap-4">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-md bg-ink px-4 py-2 font-medium text-paper disabled:opacity-60"
+        >
+          {pending ? t("submitting") : t("submit")}
+        </button>
+        <Link href="/" className="text-muted hover:text-ink">
+          {t("cancel")}
+        </Link>
+      </div>
+    </form>
+  );
+}

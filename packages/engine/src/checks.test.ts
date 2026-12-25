@@ -1,0 +1,207 @@
+import { schema } from "@vigia/db";
+import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  type CheckOutcome,
+  type CheckRequest,
+  createMonitor,
+  listChecks,
+  listMonitors,
+  runTick,
+} from "./index";
+
+const at = (time: string) => new Date(`2026-12-25T${time}Z`);
+
+/** A fake network: answers every check with a scripted outcome and remembers what it was asked. */
+function fakeNetwork(answer: (request: CheckRequest) => CheckOutcome | Promise<CheckOutcome>) {
+  const requests: CheckRequest[] = [];
+  return {
+    requests,
+    runCheck: async (request: CheckRequest) => {
+      requests.push(request);
+      return answer(request);
+    },
+  };
+}
+
+const up: CheckOutcome = { status: "up", latencyMs: 42, message: "HTTP 200" };
+const down: CheckOutcome = { status: "down", latencyMs: 180, message: "HTTP 503" };
+
+describe("checking monitors on a tick", () => {
+  let testDb: TestDatabase;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await testDb.db.delete(schema.monitors);
+  });
+
+  afterAll(async () => {
+    await testDb.destroy();
+  });
+
+  async function onlyMonitor() {
+    const monitors = await listMonitors(testDb.db);
+    expect(monitors).toHaveLength(1);
+    return monitors[0] as (typeof monitors)[number];
+  }
+
+  it("checks a new monitor on the next tick and stores status, latency and message", async () => {
+    await createMonitor(testDb.db, { url: "https://example.com" }, { now: at("10:00:00") });
+    const network = fakeNetwork(() => up);
+
+    await runTick(testDb.db, {
+      source: "worker",
+      now: at("10:00:05"),
+      runCheck: network.runCheck,
+    });
+
+    const monitor = await onlyMonitor();
+    expect(monitor).toMatchObject({
+      status: "up",
+      lastCheckedAt: at("10:00:05"),
+      lastLatencyMs: 42,
+      lastMessage: "HTTP 200",
+    });
+    expect(await listChecks(testDb.db, monitor.id)).toEqual([
+      { status: "up", latencyMs: 42, message: "HTTP 200", checkedAt: at("10:00:05") },
+    ]);
+  });
+
+  it("hands the monitor's settings to the check", async () => {
+    await createMonitor(
+      testDb.db,
+      {
+        url: "https://example.com/health",
+        timeoutSeconds: 7,
+        acceptedStatusCodes: "200, 204",
+        expectedText: "ok",
+      },
+      { now: at("10:00:00") },
+    );
+    const network = fakeNetwork(() => up);
+
+    await runTick(testDb.db, { source: "worker", now: at("10:00:00"), runCheck: network.runCheck });
+
+    expect(network.requests).toEqual([
+      {
+        type: "http",
+        url: "https://example.com/health",
+        timeoutMs: 7000,
+        acceptedStatusCodes: "200, 204",
+        expectedText: "ok",
+      },
+    ]);
+  });
+
+  it("shows the monitor as down when its check fails", async () => {
+    await createMonitor(testDb.db, { url: "https://example.com" }, { now: at("10:00:00") });
+
+    await runTick(testDb.db, {
+      source: "worker",
+      now: at("10:00:00"),
+      runCheck: fakeNetwork(() => down).runCheck,
+    });
+
+    expect(await onlyMonitor()).toMatchObject({
+      status: "down",
+      lastLatencyMs: 180,
+      lastMessage: "HTTP 503",
+    });
+  });
+
+  it("does not check a monitor again until its interval has passed", async () => {
+    await createMonitor(
+      testDb.db,
+      { url: "https://example.com", intervalSeconds: 60 },
+      { now: at("10:00:00") },
+    );
+    const network = fakeNetwork(() => up);
+    const tick = (time: string) =>
+      runTick(testDb.db, { source: "worker", now: at(time), runCheck: network.runCheck });
+
+    await tick("10:00:00");
+    await tick("10:00:05");
+    await tick("10:00:59");
+    expect(network.requests).toHaveLength(1);
+
+    await tick("10:01:00");
+    expect(network.requests).toHaveLength(2);
+  });
+
+  it("follows the monitor from up to down and back as results change", async () => {
+    await createMonitor(
+      testDb.db,
+      { url: "https://example.com", intervalSeconds: 30 },
+      { now: at("10:00:00") },
+    );
+    const outcomes = [up, down, up];
+    const network = fakeNetwork(() => outcomes.shift() as CheckOutcome);
+    const seen: string[] = [];
+
+    for (const time of ["10:00:00", "10:00:30", "10:01:00"]) {
+      await runTick(testDb.db, { source: "worker", now: at(time), runCheck: network.runCheck });
+      seen.push((await onlyMonitor()).status);
+    }
+
+    expect(seen).toEqual(["up", "down", "up"]);
+    const monitor = await onlyMonitor();
+    expect((await listChecks(testDb.db, monitor.id)).map((check) => check.status)).toEqual([
+      "up",
+      "down",
+      "up",
+    ]);
+  });
+
+  it("counts a check that blows up as down, and still checks the other monitors", async () => {
+    await createMonitor(testDb.db, { url: "https://broken.example" }, { now: at("10:00:00") });
+    await createMonitor(testDb.db, { url: "https://fine.example" }, { now: at("10:00:01") });
+    const network = fakeNetwork((request) => {
+      if (request.url.includes("broken")) throw new Error("socket exploded");
+      return up;
+    });
+
+    await runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
+
+    expect(await listMonitors(testDb.db)).toEqual([
+      expect.objectContaining({
+        name: "broken.example",
+        status: "down",
+        lastLatencyMs: null,
+        lastMessage: "socket exploded",
+      }),
+      expect.objectContaining({ name: "fine.example", status: "up" }),
+    ]);
+  });
+
+  it("never runs the same check twice when two ticks overlap", async () => {
+    const urls = Array.from({ length: 8 }, (_, index) => `https://site-${index}.example/`);
+    for (const url of urls) {
+      await createMonitor(testDb.db, { url }, { now: at("10:00:00") });
+    }
+    // Slow answers keep the first tick busy while the second one looks for work.
+    const network = fakeNetwork(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return up;
+    });
+    const tick = () =>
+      runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
+
+    await Promise.all([tick(), tick(), tick()]);
+
+    expect(network.requests.map((request) => request.url).sort()).toEqual(urls);
+  });
+
+  it("reports how many checks the tick ran", async () => {
+    await createMonitor(testDb.db, { url: "https://one.example" }, { now: at("10:00:00") });
+    await createMonitor(testDb.db, { url: "https://two.example" }, { now: at("10:00:00") });
+    const network = fakeNetwork(() => up);
+    const tick = () =>
+      runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
+
+    expect(await tick()).toEqual({ checked: 2 });
+    expect(await tick()).toEqual({ checked: 0 });
+  });
+});
