@@ -18,6 +18,18 @@ describe("which language a visitor sees", () => {
     expect(resolveLocale({ acceptLanguage: "fr-FR,fr;q=0.9,es;q=0.5" })).toBe("es");
   });
 
+  it("uses the installation's default language over the browser's", () => {
+    expect(resolveLocale({ instanceDefault: "es", acceptLanguage: "en-US,en;q=0.9" })).toBe("es");
+  });
+
+  it("lets the visitor's own choice win over the installation's default", () => {
+    expect(resolveLocale({ chosen: "en", instanceDefault: "es" })).toBe("en");
+  });
+
+  it("ignores an installation default Vigía does not have", () => {
+    expect(resolveLocale({ instanceDefault: "de", acceptLanguage: "es" })).toBe("es");
+  });
+
   it("ignores a chosen language Vigía does not have", () => {
     expect(resolveLocale({ chosen: "de", acceptLanguage: "es" })).toBe("es");
   });

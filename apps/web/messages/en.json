@@ -64,5 +64,27 @@
     "label": "Language",
     "en": "English",
     "es": "Español"
+  },
+  "Navigation": {
+    "settings": "Settings"
+  },
+  "Settings": {
+    "title": "Settings",
+    "intro": "These choices apply to the whole installation.",
+    "defaultLocale": {
+      "label": "Default language",
+      "help": "The language of the app and of public pages. Anyone can still pick their own with the language switcher, and that choice wins.",
+      "unset": "No language chosen yet: each visitor sees the language of their browser."
+    },
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "notSaved": "The settings could not be saved. Check that the database is running and try again."
+  },
+  "ThemeSwitcher": {
+    "label": "Theme",
+    "system": "Same as the system",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

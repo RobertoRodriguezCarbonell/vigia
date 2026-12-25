@@ -4,6 +4,7 @@ import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
 
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
 export * from "./monitors";
+export * from "./settings";
 
 /** What triggered a tick. Only the long-running worker exists so far. */
 export type TickSource = "worker";
