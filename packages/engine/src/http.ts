@@ -61,7 +61,7 @@ export const runHttpCheck: CheckRunner = async (request) => {
       await response.body?.cancel();
       return { status: "up", latencyMs, message: summary };
     }
-    const body = await response.text();
+    const body = await readStart(response);
     return body.includes(request.expectedText)
       ? { status: "up", latencyMs, message: summary }
       : { status: "down", latencyMs, message: `${summary}, but the expected text was not found` };
@@ -69,6 +69,24 @@ export const runHttpCheck: CheckRunner = async (request) => {
     return { status: "down", latencyMs: null, message: describeFailure(error, request.timeoutMs) };
   }
 };
+
+/** How much of a response is searched for the expected text. */
+const MAX_BODY_BYTES = 1024 * 1024;
+
+/** Reads the start of the body and drops the rest, so a huge response cannot fill memory. */
+async function readStart(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    text += decoder.decode(chunk, { stream: true });
+    bytes += chunk.byteLength;
+    // Leaving the loop cancels the stream.
+    if (bytes >= MAX_BODY_BYTES) break;
+  }
+  return text + decoder.decode();
+}
 
 function describeFailure(error: unknown, timeoutMs: number): string {
   if (error instanceof Error && error.name === "TimeoutError") {

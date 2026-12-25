@@ -17,6 +17,11 @@ describe("the HTTP check", () => {
       } else if (request.url === "/slow-body") {
         response.write("start");
         setTimeout(() => response.end("late"), 2000).unref();
+      } else if (request.url === "/endless") {
+        // A body that never ends, 64 KB at a time.
+        const chunk = "x".repeat(64 * 1024);
+        const timer = setInterval(() => response.write(chunk), 1);
+        response.on("close", () => clearInterval(timer));
       } else if (request.url === "/moved") {
         response.writeHead(302, { location: "/ok" }).end();
       } else {
@@ -77,6 +82,13 @@ describe("the HTTP check", () => {
 
   it("is down when the expected text is missing from the response", async () => {
     expect(await check("/ok", { expectedText: "Add to cart" })).toMatchObject({
+      status: "down",
+      message: "HTTP 200, but the expected text was not found",
+    });
+  });
+
+  it("stops reading a response that is too big to search, instead of filling memory", async () => {
+    expect(await check("/endless", { expectedText: "needle", timeoutMs: 4000 })).toMatchObject({
       status: "down",
       message: "HTTP 200, but the expected text was not found",
     });
