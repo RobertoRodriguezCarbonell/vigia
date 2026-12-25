@@ -12,7 +12,9 @@
     "status": {
       "pending": "Pendiente",
       "up": "Arriba",
-      "down": "Caído"
+      "degraded": "Degradado",
+      "down": "Caído",
+      "paused": "Pausado"
     },
     "databaseUnreachable": "No se puede acceder a la base de datos",
     "databaseHelp": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida.",
@@ -57,6 +59,21 @@
         "label": "Texto esperado",
         "help": "Opcional. La web cuenta como caída si la respuesta no contiene este texto.",
         "error": "Usa un texto más corto, de hasta 1000 caracteres."
+      },
+      "retries": {
+        "label": "Reintentos",
+        "help": "Cuántas veces más se repite una comprobación fallida, con unos segundos de espera, antes de dar la web por caída.",
+        "error": "Escribe un número entero entre 0 y {maxRetries}."
+      },
+      "slowThresholdMs": {
+        "label": "Lento a partir de (milisegundos)",
+        "help": "Opcional. Una respuesta más lenta muestra la web como degradada, no como caída.",
+        "error": "Escribe un número entero entre {minSlowThresholdMs} y {maxSlowThresholdMs}, o déjalo en blanco."
+      },
+      "certExpiryDays": {
+        "label": "Aviso de certificado (días)",
+        "help": "La web se muestra como degradada cuando a su certificado le quedan estos días o menos. Con 0 no se avisa.",
+        "error": "Escribe un número entero entre 0 y {maxCertExpiryDays}."
       }
     }
   },

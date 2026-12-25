@@ -12,6 +12,10 @@ type Limits = {
   maxIntervalSeconds: number;
   minTimeoutSeconds: number;
   maxTimeoutSeconds: number;
+  maxRetries: number;
+  minSlowThresholdMs: number;
+  maxSlowThresholdMs: number;
+  maxCertExpiryDays: number;
 };
 
 export function MonitorForm(props: { defaults: MonitorFormState["values"]; limits: Limits }) {
@@ -57,6 +61,11 @@ export function MonitorForm(props: { defaults: MonitorFormState["values"]; limit
       </div>
       {field("acceptedStatusCodes")}
       {field("expectedText")}
+      {field("retries", { inputMode: "numeric" })}
+      <div className="grid gap-6 sm:grid-cols-2">
+        {field("slowThresholdMs", { inputMode: "numeric" })}
+        {field("certExpiryDays", { inputMode: "numeric" })}
+      </div>
 
       {state.notSaved && (
         <p role="alert" className="text-sm text-down">

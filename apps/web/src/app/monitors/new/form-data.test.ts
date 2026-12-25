@@ -17,6 +17,9 @@ describe("reading the new monitor form", () => {
         timeoutSeconds: "5",
         acceptedStatusCodes: "200, 204",
         expectedText: "Add to cart",
+        retries: "0",
+        slowThresholdMs: "1500",
+        certExpiryDays: "30",
       }),
     );
 
@@ -27,6 +30,9 @@ describe("reading the new monitor form", () => {
       timeoutSeconds: 5,
       acceptedStatusCodes: "200, 204",
       expectedText: "Add to cart",
+      retries: 0,
+      slowThresholdMs: 1500,
+      certExpiryDays: 30,
     });
   });
 

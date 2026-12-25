@@ -1,8 +1,10 @@
 import { type Database, schema } from "@vigia/db";
-import { asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
+import { closeOpenIncident, openIncident } from "./incidents";
 
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
+export { type Incident, listIncidents } from "./incidents";
 export * from "./monitors";
 export * from "./settings";
 
@@ -15,6 +17,8 @@ export type TickOptions = {
   now?: Date;
   /** Injected so tests control the network. */
   runCheck?: CheckRunner;
+  /** Injected so tests do not sleep between retries. */
+  wait?: (ms: number) => Promise<void>;
 };
 
 export type TickSummary = {
@@ -31,23 +35,38 @@ export type EngineStatus = {
 const MAX_CHECKS_PER_TICK = 50;
 /** How many checks run at the same time. */
 const CHECK_CONCURRENCY = 10;
+/** How long a failed check waits before it is tried again. */
+const RETRY_DELAY_MS = 3_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type ClaimedMonitor = typeof schema.monitors.$inferSelect;
 
+/** What a check concluded once the monitor's thresholds were applied. */
+type CheckVerdict = {
+  status: schema.CheckStatus;
+  latencyMs: number | null;
+  message: string;
+};
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
  * Runs one pass of the engine: records that it ran, then checks every monitor
- * that is due. Safe to run from several places at once.
+ * that is due. A failed check is retried before the monitor counts as down, so
+ * an outage is confirmed within a single tick. Safe to run from several places
+ * at once.
  */
 export async function runTick(db: Database, options: TickOptions): Promise<TickSummary> {
   const now = options.now ?? new Date();
   const runCheck = options.runCheck ?? runHttpCheck;
+  const wait = options.wait ?? sleep;
 
   await db.insert(schema.ticks).values({ source: options.source, ranAt: now });
 
   const claimed = await claimDueMonitors(db, now);
   await inParallel(claimed, CHECK_CONCURRENCY, async (monitor) => {
-    const outcome = await runSafely(runCheck, monitor);
-    await storeOutcome(db, monitor.id, outcome, now);
+    const outcome = await checkWithRetries(runCheck, wait, monitor);
+    await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
   });
   return { checked: claimed.length };
 }
@@ -61,7 +80,7 @@ async function claimDueMonitors(db: Database, now: Date): Promise<ClaimedMonitor
   const due = db
     .select({ id: schema.monitors.id })
     .from(schema.monitors)
-    .where(lte(schema.monitors.nextCheckAt, now))
+    .where(and(lte(schema.monitors.nextCheckAt, now), ne(schema.monitors.status, "paused")))
     .orderBy(asc(schema.monitors.nextCheckAt))
     .limit(MAX_CHECKS_PER_TICK)
     .for("update", { skipLocked: true });
@@ -91,23 +110,75 @@ async function runSafely(runCheck: CheckRunner, monitor: ClaimedMonitor): Promis
   }
 }
 
-async function storeOutcome(
+/** Tries a failed check again, a few seconds apart, and settles on the first one that answers well. */
+async function checkWithRetries(
+  runCheck: CheckRunner,
+  wait: (ms: number) => Promise<void>,
+  monitor: ClaimedMonitor,
+): Promise<CheckOutcome> {
+  let outcome = await runSafely(runCheck, monitor);
+  for (let retry = 0; retry < monitor.retries && outcome.status === "down"; retry++) {
+    await wait(RETRY_DELAY_MS);
+    outcome = await runSafely(runCheck, monitor);
+  }
+  return outcome;
+}
+
+/** Applies the monitor's thresholds: a service that answers slowly, or whose certificate is about to expire, is degraded. */
+function judge(monitor: ClaimedMonitor, outcome: CheckOutcome, now: Date): CheckVerdict {
+  const { status, latencyMs, message } = outcome;
+  if (status === "down") return { status, latencyMs, message };
+
+  const warnings: string[] = [];
+  if (
+    monitor.slowThresholdMs !== null &&
+    latencyMs !== null &&
+    latencyMs > monitor.slowThresholdMs
+  ) {
+    warnings.push(`slower than ${monitor.slowThresholdMs} ms`);
+  }
+  if (outcome.certificateExpiresAt) {
+    const msLeft = outcome.certificateExpiresAt.getTime() - now.getTime();
+    if (msLeft <= monitor.certExpiryDays * DAY_MS) {
+      const daysLeft = Math.floor(msLeft / DAY_MS);
+      const when = daysLeft < 1 ? "less than a day" : daysLeft === 1 ? "1 day" : `${daysLeft} days`;
+      warnings.push(`the certificate expires in ${when}`);
+    }
+  }
+  if (warnings.length === 0) return { status: "up", latencyMs, message };
+  return { status: "degraded", latencyMs, message: `${message}, but ${warnings.join(" and ")}` };
+}
+
+/**
+ * Saves the result and moves the monitor to its new state. Going down opens an
+ * incident; any other result closes the one that was open.
+ */
+async function storeVerdict(
   db: Database,
   monitorId: string,
-  outcome: CheckOutcome,
+  verdict: CheckVerdict,
   now: Date,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.insert(schema.checkResults).values({ monitorId, ...outcome, checkedAt: now });
-    await tx
+    const updated = await tx
       .update(schema.monitors)
       .set({
-        status: outcome.status,
+        status: verdict.status,
         lastCheckedAt: now,
-        lastLatencyMs: outcome.latencyMs,
-        lastMessage: outcome.message,
+        lastLatencyMs: verdict.latencyMs,
+        lastMessage: verdict.message,
       })
-      .where(eq(schema.monitors.id, monitorId));
+      .where(and(eq(schema.monitors.id, monitorId), ne(schema.monitors.status, "paused")))
+      .returning({ id: schema.monitors.id });
+    // Paused (or deleted) while the check was running: the result is no longer wanted.
+    if (updated.length === 0) return;
+
+    await tx.insert(schema.checkResults).values({ monitorId, ...verdict, checkedAt: now });
+    if (verdict.status === "down") {
+      await openIncident(tx, monitorId, verdict.message, now);
+    } else {
+      await closeOpenIncident(tx, monitorId, now);
+    }
   });
 }
 

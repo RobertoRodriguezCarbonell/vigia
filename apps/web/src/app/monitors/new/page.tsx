@@ -1,7 +1,11 @@
 import {
+  MAX_CERT_EXPIRY_DAYS,
   MAX_INTERVAL_SECONDS,
+  MAX_RETRIES,
+  MAX_SLOW_THRESHOLD_MS,
   MAX_TIMEOUT_SECONDS,
   MIN_INTERVAL_SECONDS,
+  MIN_SLOW_THRESHOLD_MS,
   MIN_TIMEOUT_SECONDS,
   monitorDefaults,
 } from "@vigia/engine";
@@ -31,12 +35,18 @@ export default async function NewMonitorPage() {
             intervalSeconds: String(monitorDefaults.intervalSeconds),
             timeoutSeconds: String(monitorDefaults.timeoutSeconds),
             acceptedStatusCodes: monitorDefaults.acceptedStatusCodes,
+            retries: String(monitorDefaults.retries),
+            certExpiryDays: String(monitorDefaults.certExpiryDays),
           }}
           limits={{
             minIntervalSeconds: MIN_INTERVAL_SECONDS,
             maxIntervalSeconds: MAX_INTERVAL_SECONDS,
             minTimeoutSeconds: MIN_TIMEOUT_SECONDS,
             maxTimeoutSeconds: MAX_TIMEOUT_SECONDS,
+            maxRetries: MAX_RETRIES,
+            minSlowThresholdMs: MIN_SLOW_THRESHOLD_MS,
+            maxSlowThresholdMs: MAX_SLOW_THRESHOLD_MS,
+            maxCertExpiryDays: MAX_CERT_EXPIRY_DAYS,
           }}
         />
       </main>

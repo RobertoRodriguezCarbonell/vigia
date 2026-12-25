@@ -7,6 +7,9 @@ export const monitorFields = [
   "timeoutSeconds",
   "acceptedStatusCodes",
   "expectedText",
+  "retries",
+  "slowThresholdMs",
+  "certExpiryDays",
 ] as const satisfies MonitorField[];
 
 /** What the form shows after a failed attempt: what was typed, and what was wrong with it. */
@@ -43,6 +46,9 @@ export function readMonitorForm(formData: FormData): MonitorInput {
     timeoutSeconds: number("timeoutSeconds"),
     acceptedStatusCodes: text("acceptedStatusCodes"),
     expectedText: text("expectedText"),
+    retries: number("retries"),
+    slowThresholdMs: number("slowThresholdMs"),
+    certExpiryDays: number("certExpiryDays"),
   };
   for (const [field, value] of Object.entries(optional)) {
     if (value !== undefined) Object.assign(input, { [field]: value });

@@ -97,7 +97,11 @@ describe("checking monitors on a tick", () => {
   });
 
   it("shows the monitor as down when its check fails", async () => {
-    await createMonitor(testDb.db, { url: "https://example.com" }, { now: at("10:00:00") });
+    await createMonitor(
+      testDb.db,
+      { url: "https://example.com", retries: 0 },
+      { now: at("10:00:00") },
+    );
 
     await runTick(testDb.db, {
       source: "worker",
@@ -134,7 +138,7 @@ describe("checking monitors on a tick", () => {
   it("follows the monitor from up to down and back as results change", async () => {
     await createMonitor(
       testDb.db,
-      { url: "https://example.com", intervalSeconds: 30 },
+      { url: "https://example.com", intervalSeconds: 30, retries: 0 },
       { now: at("10:00:00") },
     );
     const outcomes = [up, down, up];
@@ -156,7 +160,11 @@ describe("checking monitors on a tick", () => {
   });
 
   it("counts a check that blows up as down, and still checks the other monitors", async () => {
-    await createMonitor(testDb.db, { url: "https://broken.example" }, { now: at("10:00:00") });
+    await createMonitor(
+      testDb.db,
+      { url: "https://broken.example", retries: 0 },
+      { now: at("10:00:00") },
+    );
     await createMonitor(testDb.db, { url: "https://fine.example" }, { now: at("10:00:01") });
     const network = fakeNetwork((request) => {
       if (request.url.includes("broken")) throw new Error("socket exploded");
