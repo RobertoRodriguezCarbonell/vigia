@@ -71,10 +71,9 @@ export const runHttpCheck: CheckRunner = async (request) => {
         message: `${summary}, but the expected text was not found`,
       };
     }
-    const certificateExpiresAt = await readCertificateExpiry(
-      new URL(request.url),
-      request.timeoutMs,
-    );
+    // The whole check shares one deadline: the certificate gets what the request left.
+    const timeLeftMs = request.timeoutMs - (performance.now() - startedAt);
+    const certificateExpiresAt = await readCertificateExpiry(new URL(request.url), timeLeftMs);
     return { status: "up", latencyMs, message: summary, certificateExpiresAt };
   } catch (error) {
     return { status: "down", latencyMs: null, message: describeFailure(error, request.timeoutMs) };
@@ -116,7 +115,7 @@ function describeFailure(error: unknown, timeoutMs: number): string {
  * here: the request itself already fails on one that is not.
  */
 export function readCertificateExpiry(url: URL, timeoutMs: number): Promise<Date | null> {
-  if (url.protocol !== "https:") return Promise.resolve(null);
+  if (url.protocol !== "https:" || timeoutMs <= 0) return Promise.resolve(null);
   // URL keeps the brackets around an IPv6 address; the socket does not want them.
   const host = url.hostname.replace(/^\[|\]$/g, "");
 
@@ -129,10 +128,12 @@ export function readCertificateExpiry(url: URL, timeoutMs: number): Promise<Date
       rejectUnauthorized: false,
     });
     const finish = (expiry: Date | null) => {
+      clearTimeout(deadline);
       socket.destroy();
       resolve(expiry);
     };
-    socket.setTimeout(timeoutMs, () => finish(null));
+    // A deadline, not an idle timer: a site that keeps trickling data must not hold the check open.
+    const deadline = setTimeout(() => finish(null), timeoutMs);
     socket.once("error", () => finish(null));
     socket.once("secureConnect", () => {
       const expiry = new Date(socket.getPeerCertificate().valid_to);
