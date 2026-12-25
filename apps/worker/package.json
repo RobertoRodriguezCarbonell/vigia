@@ -1,0 +1,22 @@
+{
+  "name": "@vigia/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.cjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vigia/db": "workspace:*",
+    "@vigia/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

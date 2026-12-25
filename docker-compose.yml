@@ -1,0 +1,45 @@
+# Vigía: web app, worker and Postgres. Start everything with: docker compose up
+name: vigia
+
+# Web and worker are the same image with a different command.
+x-app: &app
+  build: .
+  image: vigia:local
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgres://vigia:${POSTGRES_PASSWORD:-vigia}@postgres:5432/vigia
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vigia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vigia}
+      POSTGRES_DB: vigia
+    ports:
+      # Only reachable from this machine; used for local development and tests.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigia -d vigia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    <<: *app
+    command: ["node", "apps/web/server.js"]
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+  worker:
+    <<: *app
+    command: ["node", "worker/index.cjs"]
+
+volumes:
+  postgres-data:

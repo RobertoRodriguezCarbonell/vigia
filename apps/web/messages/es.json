@@ -1,0 +1,23 @@
+{
+  "Metadata": {
+    "title": "Vigía",
+    "description": "Monitor de uptime open source y autoalojado."
+  },
+  "Home": {
+    "tagline": "Entérate cuando tus webs y servicios se caen.",
+    "intro": "Esta instalación está en marcha. Los monitores llegan en el siguiente paso del proyecto.",
+    "database": "Base de datos",
+    "databaseConnected": "Conectada",
+    "databaseUnreachable": "No se puede acceder",
+    "databaseHelp": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida.",
+    "engine": "Motor",
+    "engineLastRan": "Última ejecución {when}",
+    "engineNeverRan": "Todavía no se ha ejecutado",
+    "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones."
+  },
+  "LanguageSwitcher": {
+    "label": "Idioma",
+    "en": "English",
+    "es": "Español"
+  }
+}

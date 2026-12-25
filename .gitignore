@@ -7,3 +7,5 @@ dist/
 !.env.example
 .scratch/
 .claude/settings.local.json
+*.tsbuildinfo
+next-env.d.ts
