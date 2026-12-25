@@ -6,6 +6,8 @@ export const LOCALE_COOKIE = "vigia_locale";
 export type LocaleSignals = {
   /** What the visitor picked in the language switcher, if anything. */
   chosen?: string | null;
+  /** The language the admin set for the installation, if any. */
+  instanceDefault?: string | null;
   /** The browser's Accept-Language header. */
   acceptLanguage?: string | null;
 };
@@ -15,11 +17,12 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 /**
- * Decides which language a visitor sees: their own choice first, then their
- * browser's preference, then English.
+ * Decides which language a visitor sees: their own choice first, then the
+ * installation's default, then their browser's preference, then English.
  */
-export function resolveLocale({ chosen, acceptLanguage }: LocaleSignals): Locale {
+export function resolveLocale({ chosen, instanceDefault, acceptLanguage }: LocaleSignals): Locale {
   if (isLocale(chosen)) return chosen;
+  if (isLocale(instanceDefault)) return instanceDefault;
 
   const preferred = (acceptLanguage ?? "")
     .split(",")

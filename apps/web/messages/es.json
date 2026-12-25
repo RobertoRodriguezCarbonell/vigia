@@ -64,5 +64,27 @@
     "label": "Idioma",
     "en": "English",
     "es": "Español"
+  },
+  "Navigation": {
+    "settings": "Ajustes"
+  },
+  "Settings": {
+    "title": "Ajustes",
+    "intro": "Estas opciones se aplican a toda la instalación.",
+    "defaultLocale": {
+      "label": "Idioma por defecto",
+      "help": "El idioma de la aplicación y de las páginas públicas. Cualquiera puede elegir el suyo con el selector de idioma, y esa elección manda.",
+      "unset": "Todavía no hay un idioma elegido: cada visitante ve el idioma de su navegador."
+    },
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "notSaved": "No se pudieron guardar los ajustes. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+  },
+  "ThemeSwitcher": {
+    "label": "Tema",
+    "system": "El del sistema",
+    "light": "Claro",
+    "dark": "Oscuro"
   }
 }

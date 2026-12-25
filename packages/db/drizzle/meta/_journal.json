@@ -15,6 +15,13 @@
       "when": 1798224179739,
       "tag": "0001_special_carnage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798226611750,
+      "tag": "0002_neat_magik",
+      "breakpoints": true
     }
   ]
 }

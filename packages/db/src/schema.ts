@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   bigserial,
+  check,
   index,
   integer,
   jsonb,
@@ -70,4 +72,18 @@ export const checkResults = pgTable(
     checkedAt: timestamp("checked_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [index("check_results_monitor_checked_at_idx").on(table.monitorId, table.checkedAt)],
+);
+
+/** The languages Vigía is translated into. */
+export type InstanceLocale = "en" | "es";
+
+/** What the admin configures for the whole installation. Always a single row. */
+export const settings = pgTable(
+  "settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** Null until the admin picks one; visitors then get their browser's language. */
+    defaultLocale: text("default_locale").$type<InstanceLocale>(),
+  },
+  (table) => [check("settings_single_row", sql`${table.id} = 1`)],
 );
