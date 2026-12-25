@@ -35,7 +35,9 @@ services:
     <<: *app
     command: ["node", "apps/web/server.js"]
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # Only reachable from this machine until admin access exists: anyone who
+      # can open the web app can manage monitors. Set WEB_BIND=0.0.0.0 to change it.
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   worker:
     <<: *app

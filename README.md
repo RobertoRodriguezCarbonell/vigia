@@ -19,6 +19,10 @@ docker compose up
 Open http://localhost:3000. That one command starts the web app, the worker
 and Postgres, and applies the database migrations.
 
+The web app only answers on the machine it runs on. Vigía has no sign-in yet, so
+anyone who can open it can manage monitors; to reach it from other machines
+anyway, set `WEB_BIND=0.0.0.0` in `.env`.
+
 ## Develop
 
 You need Node 22.9 or newer, pnpm and Docker.
