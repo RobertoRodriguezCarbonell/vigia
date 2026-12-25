@@ -3,17 +3,62 @@
     "title": "Vigía",
     "description": "Monitor de uptime open source y autoalojado."
   },
-  "Home": {
-    "tagline": "Entérate cuando tus webs y servicios se caen.",
-    "intro": "Esta instalación está en marcha. Los monitores llegan en el siguiente paso del proyecto.",
-    "database": "Base de datos",
-    "databaseConnected": "Conectada",
-    "databaseUnreachable": "No se puede acceder",
+  "Dashboard": {
+    "title": "Monitores",
+    "addMonitor": "Añadir monitor",
+    "empty": "Todavía no hay monitores. Añade el primero para empezar a vigilar una web.",
+    "firstCheckSoon": "Primera comprobación en unos segundos",
+    "latency": "{ms} ms",
+    "status": {
+      "pending": "Pendiente",
+      "up": "Arriba",
+      "down": "Caído"
+    },
+    "databaseUnreachable": "No se puede acceder a la base de datos",
     "databaseHelp": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida.",
-    "engine": "Motor",
-    "engineLastRan": "Última ejecución {when}",
-    "engineNeverRan": "Todavía no se ha ejecutado",
-    "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones."
+    "engineNeverRan": "El motor todavía no se ha ejecutado",
+    "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones.",
+    "engineLastRan": "Última ejecución del motor {when}"
+  },
+  "NewMonitor": {
+    "title": "Añadir un monitor",
+    "intro": "Vigía pedirá esta dirección cada cierto tiempo y te dirá si responde.",
+    "submit": "Añadir monitor",
+    "submitting": "Añadiendo…",
+    "cancel": "Cancelar",
+    "notSaved": "No se pudo guardar el monitor. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "fields": {
+      "url": {
+        "label": "Dirección",
+        "help": "La dirección completa, empezando por http:// o https://.",
+        "error": "Escribe una dirección completa que empiece por http:// o https://."
+      },
+      "name": {
+        "label": "Nombre",
+        "help": "Opcional. Si lo dejas en blanco, se usa el dominio de la web.",
+        "error": "Usa un nombre más corto, de hasta 100 caracteres."
+      },
+      "intervalSeconds": {
+        "label": "Comprobar cada (segundos)",
+        "help": "Como mínimo {minIntervalSeconds} segundos.",
+        "error": "Escribe un número entero entre {minIntervalSeconds} y {maxIntervalSeconds}."
+      },
+      "timeoutSeconds": {
+        "label": "Rendirse a los (segundos)",
+        "help": "Cuánto esperar una respuesta antes de darlo por caído.",
+        "error": "Escribe un número entero entre {minTimeoutSeconds} y {maxTimeoutSeconds}."
+      },
+      "acceptedStatusCodes": {
+        "label": "Códigos de respuesta aceptados",
+        "help": "Códigos y rangos separados por comas, por ejemplo 200-299, 404.",
+        "error": "Escribe códigos de respuesta HTTP o rangos separados por comas, por ejemplo 200-299, 404."
+      },
+      "expectedText": {
+        "label": "Texto esperado",
+        "help": "Opcional. La web cuenta como caída si la respuesta no contiene este texto.",
+        "error": "Usa un texto más corto, de hasta 1000 caracteres."
+      }
+    }
   },
   "LanguageSwitcher": {
     "label": "Idioma",

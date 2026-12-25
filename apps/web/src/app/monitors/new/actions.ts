@@ -1,0 +1,28 @@
+"use server";
+
+import { createMonitor } from "@vigia/engine";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getDb } from "@/lib/db";
+import { type MonitorFormState, readFormValues, readMonitorForm } from "./form-data";
+
+/** Creates the monitor and returns to the dashboard, or sends back what needs fixing. */
+export async function addMonitor(
+  _previous: MonitorFormState,
+  formData: FormData,
+): Promise<MonitorFormState> {
+  const values = readFormValues(formData);
+  const db = getDb();
+  if (!db) return { values, invalid: [], notSaved: true };
+
+  try {
+    const result = await createMonitor(db, readMonitorForm(formData));
+    if (!result.ok) return { values, invalid: result.invalid, notSaved: false };
+  } catch (error) {
+    console.error("Could not save the monitor:", error);
+    return { values, invalid: [], notSaved: true };
+  }
+
+  revalidatePath("/");
+  redirect("/");
+}

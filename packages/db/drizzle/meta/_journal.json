@@ -8,6 +8,13 @@
       "when": 1798222444462,
       "tag": "0000_jittery_bruce_banner",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798224179739,
+      "tag": "0001_special_carnage",
+      "breakpoints": true
     }
   ]
 }

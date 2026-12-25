@@ -1,0 +1,51 @@
+import type { MonitorField, MonitorInput } from "@vigia/engine";
+
+export const monitorFields = [
+  "name",
+  "url",
+  "intervalSeconds",
+  "timeoutSeconds",
+  "acceptedStatusCodes",
+  "expectedText",
+] as const satisfies MonitorField[];
+
+/** What the form shows after a failed attempt: what was typed, and what was wrong with it. */
+export type MonitorFormState = {
+  values: Partial<Record<MonitorField, string>>;
+  invalid: MonitorField[];
+  /** True when the monitor was valid but could not be saved. */
+  notSaved: boolean;
+};
+
+/** The text typed in each field, exactly as submitted. */
+export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
+  const values: Partial<Record<MonitorField, string>> = {};
+  for (const field of monitorFields) {
+    const value = formData.get(field);
+    if (typeof value === "string") values[field] = value;
+  }
+  return values;
+}
+
+/** Turns the submitted form into a monitor. Blank fields are left out so the defaults apply. */
+export function readMonitorForm(formData: FormData): MonitorInput {
+  const values = readFormValues(formData);
+  const text = (field: MonitorField) => values[field]?.trim() || undefined;
+  const number = (field: MonitorField) => {
+    const typed = text(field);
+    return typed === undefined ? undefined : Number(typed);
+  };
+
+  const input: MonitorInput = { url: text("url") ?? "" };
+  const optional = {
+    name: text("name"),
+    intervalSeconds: number("intervalSeconds"),
+    timeoutSeconds: number("timeoutSeconds"),
+    acceptedStatusCodes: text("acceptedStatusCodes"),
+    expectedText: text("expectedText"),
+  };
+  for (const [field, value] of Object.entries(optional)) {
+    if (value !== undefined) Object.assign(input, { [field]: value });
+  }
+  return input;
+}

@@ -3,17 +3,62 @@
     "title": "Vigía",
     "description": "Open-source, self-hosted uptime monitor."
   },
-  "Home": {
-    "tagline": "Know when your sites and services go down.",
-    "intro": "This installation is running. Monitors arrive in the next step of the project.",
-    "database": "Database",
-    "databaseConnected": "Connected",
-    "databaseUnreachable": "Cannot be reached",
+  "Dashboard": {
+    "title": "Monitors",
+    "addMonitor": "Add monitor",
+    "empty": "No monitors yet. Add the first one to start watching a site.",
+    "firstCheckSoon": "First check in a few seconds",
+    "latency": "{ms} ms",
+    "status": {
+      "pending": "Pending",
+      "up": "Up",
+      "down": "Down"
+    },
+    "databaseUnreachable": "The database cannot be reached",
     "databaseHelp": "Check that the database is running and that DATABASE_URL is set.",
-    "engine": "Engine",
-    "engineLastRan": "Last ran {when}",
-    "engineNeverRan": "Has not run yet",
-    "engineHelp": "Start the worker so checks can run."
+    "engineNeverRan": "The engine has not run yet",
+    "engineHelp": "Start the worker so checks can run.",
+    "engineLastRan": "Engine last ran {when}"
+  },
+  "NewMonitor": {
+    "title": "Add a monitor",
+    "intro": "Vigía will request this address on a schedule and tell you whether it answers.",
+    "submit": "Add monitor",
+    "submitting": "Adding…",
+    "cancel": "Cancel",
+    "notSaved": "The monitor could not be saved. Check that the database is running and try again.",
+    "fields": {
+      "url": {
+        "label": "Address",
+        "help": "The full address, starting with http:// or https://.",
+        "error": "Enter a full address starting with http:// or https://."
+      },
+      "name": {
+        "label": "Name",
+        "help": "Optional. If you leave it blank, the site's domain is used.",
+        "error": "Use a shorter name, up to 100 characters."
+      },
+      "intervalSeconds": {
+        "label": "Check every (seconds)",
+        "help": "At least {minIntervalSeconds} seconds.",
+        "error": "Enter a whole number between {minIntervalSeconds} and {maxIntervalSeconds}."
+      },
+      "timeoutSeconds": {
+        "label": "Give up after (seconds)",
+        "help": "How long to wait for an answer before counting it as down.",
+        "error": "Enter a whole number between {minTimeoutSeconds} and {maxTimeoutSeconds}."
+      },
+      "acceptedStatusCodes": {
+        "label": "Accepted status codes",
+        "help": "Codes and ranges separated by commas, such as 200-299, 404.",
+        "error": "Enter HTTP status codes or ranges separated by commas, such as 200-299, 404."
+      },
+      "expectedText": {
+        "label": "Expected text",
+        "help": "Optional. The site counts as down if the response does not contain this text.",
+        "error": "Use a shorter text, up to 1000 characters."
+      }
+    }
   },
   "LanguageSwitcher": {
     "label": "Language",

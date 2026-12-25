@@ -1,29 +1,34 @@
-import { getEngineStatus } from "@vigia/engine";
+import { getEngineStatus, listMonitors, type Monitor } from "@vigia/engine";
+import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { SiteHeader } from "@/components/site-header";
 import { getDb } from "@/lib/db";
 
 // Always rendered per request: it shows live status.
 export const dynamic = "force-dynamic";
 
+const REFRESH_EVERY_MS = 5_000;
+
 type Installation =
-  { database: "unreachable" } | { database: "connected"; lastTickAt: Date | null };
+  | { database: "unreachable" }
+  | { database: "connected"; lastTickAt: Date | null; monitors: Monitor[] };
 
 async function readInstallation(): Promise<Installation> {
   const db = getDb();
   if (!db) return { database: "unreachable" };
   try {
-    const { lastTickAt } = await getEngineStatus(db);
-    return { database: "connected", lastTickAt };
+    const [{ lastTickAt }, monitors] = await Promise.all([getEngineStatus(db), listMonitors(db)]);
+    return { database: "connected", lastTickAt, monitors };
   } catch (error) {
     console.error("Could not read the installation status:", error);
     return { database: "unreachable" };
   }
 }
 
-export default async function HomePage() {
+export default async function DashboardPage() {
   const [t, format, installation] = await Promise.all([
-    getTranslations("Home"),
+    getTranslations("Dashboard"),
     getFormatter(),
     readInstallation(),
   ]);
@@ -31,61 +36,87 @@ export default async function HomePage() {
   const lastTickAt = connected ? installation.lastTickAt : null;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-6 py-8">
-      <header className="flex items-center justify-between">
-        <span className="font-mono text-sm tracking-widest uppercase">Vigía</span>
-        <LanguageSwitcher />
-      </header>
+    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-6 py-8">
+      <AutoRefresh everyMs={REFRESH_EVERY_MS} />
+      <SiteHeader />
 
-      <main className="flex flex-1 flex-col justify-center gap-10 py-16">
-        <div className="flex flex-col gap-3">
-          <h1 className="text-4xl font-semibold tracking-tight text-balance">{t("tagline")}</h1>
-          <p className="text-muted">{t("intro")}</p>
+      <main className="flex flex-1 flex-col gap-8 py-12">
+        <div className="flex items-end justify-between gap-6">
+          <h1 className="text-3xl font-semibold tracking-tight">{t("title")}</h1>
+          {connected && (
+            <Link
+              href="/monitors/new"
+              className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-paper"
+            >
+              {t("addMonitor")}
+            </Link>
+          )}
         </div>
 
-        <dl className="divide-y divide-line border-y border-line">
-          <StatusRow
-            label={t("database")}
-            tone={connected ? "up" : "down"}
-            value={connected ? t("databaseConnected") : t("databaseUnreachable")}
-            help={connected ? undefined : t("databaseHelp")}
-          />
-          {connected && (
-            <StatusRow
-              label={t("engine")}
-              tone={lastTickAt ? "up" : "pending"}
-              value={
-                lastTickAt
-                  ? t("engineLastRan", { when: format.relativeTime(lastTickAt) })
-                  : t("engineNeverRan")
-              }
-              help={lastTickAt ? undefined : t("engineHelp")}
-            />
-          )}
-        </dl>
+        {!connected && (
+          <Notice tone="down" title={t("databaseUnreachable")} help={t("databaseHelp")} />
+        )}
+        {connected && !lastTickAt && (
+          <Notice tone="pending" title={t("engineNeverRan")} help={t("engineHelp")} />
+        )}
+
+        {connected && installation.monitors.length === 0 && (
+          <p className="border-y border-line py-10 text-center text-muted">{t("empty")}</p>
+        )}
+        {connected && installation.monitors.length > 0 && (
+          <ul className="divide-y divide-line border-y border-line">
+            {installation.monitors.map((monitor) => (
+              <li key={monitor.id} className="flex items-center justify-between gap-6 py-4">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-medium">{monitor.name}</span>
+                  <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                  <span className="flex items-center gap-2 font-medium">
+                    <span
+                      aria-hidden
+                      className={`size-2 rounded-full ${toneClass[monitor.status]}`}
+                    />
+                    {t(`status.${monitor.status}`)}
+                  </span>
+                  <span className="text-sm text-muted">
+                    {monitor.lastCheckedAt
+                      ? [
+                          monitor.lastMessage,
+                          monitor.lastLatencyMs !== null &&
+                            t("latency", { ms: monitor.lastLatencyMs }),
+                          format.relativeTime(monitor.lastCheckedAt),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : t("firstCheckSoon")}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </main>
+
+      {lastTickAt && (
+        <footer className="text-sm text-muted">
+          {t("engineLastRan", { when: format.relativeTime(lastTickAt) })}
+        </footer>
+      )}
     </div>
   );
 }
 
 const toneClass = { up: "bg-up", down: "bg-down", pending: "bg-pending" } as const;
 
-function StatusRow(props: {
-  label: string;
-  value: string;
-  tone: keyof typeof toneClass;
-  help?: string;
-}) {
+function Notice(props: { tone: keyof typeof toneClass; title: string; help: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-6 py-4">
-      <dt className="text-muted">{props.label}</dt>
-      <dd className="flex flex-col items-end gap-1 text-right">
-        <span className="flex items-center gap-2 font-medium">
-          <span aria-hidden className={`size-2 rounded-full ${toneClass[props.tone]}`} />
-          {props.value}
-        </span>
-        {props.help && <span className="text-sm text-muted">{props.help}</span>}
-      </dd>
+    <div className="flex items-start gap-3 rounded-md border border-line p-4">
+      <span aria-hidden className={`mt-2 size-2 rounded-full ${toneClass[props.tone]}`} />
+      <div className="flex flex-col gap-1">
+        <span className="font-medium">{props.title}</span>
+        <span className="text-sm text-muted">{props.help}</span>
+      </div>
     </div>
   );
 }
