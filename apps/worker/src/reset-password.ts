@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline/promises";
-import { MIN_PASSWORD_LENGTH, resetAdminPassword } from "@vigia/auth";
+import { StringDecoder } from "node:string_decoder";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, resetAdminPassword } from "@vigia/auth";
 import { connect } from "@vigia/db";
 
 /**
@@ -28,7 +29,7 @@ async function main(): Promise<number> {
     console.error(
       result.reason === "noAdmin"
         ? "There is no admin account yet. Open Vigía in a browser to create it."
-        : `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
+        : `Use a password of ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`,
     );
     return 1;
   } finally {
@@ -56,6 +57,8 @@ async function askForPassword(): Promise<string | null> {
 function askHidden(question: string): Promise<string> {
   return new Promise((resolve) => {
     const { stdin, stdout } = process;
+    // Keeps a character whole when its bytes arrive in two pieces.
+    const decoder = new StringDecoder("utf8");
     let typed = "";
     const finish = () => {
       stdin.setRawMode(false);
@@ -64,19 +67,20 @@ function askHidden(question: string): Promise<string> {
       stdout.write("\n");
     };
     const onData = (chunk: Buffer) => {
-      for (const char of chunk.toString("utf8")) {
+      for (const char of decoder.write(chunk)) {
         if (char === "\r" || char === "\n") {
           finish();
           resolve(typed);
           return;
         }
-        if (char === "\u0003") {
-          // Ctrl+C
+        if (char === "\u0003" || char === "\u0004") {
+          // Ctrl+C or Ctrl+D
           finish();
           process.exit(130);
         }
         if (char === "\u007f" || char === "\b") typed = typed.slice(0, -1);
-        else typed += char;
+        // Arrow keys and the like are not part of a password.
+        else if (char >= " ") typed += char;
       }
     };
     stdout.write(question);

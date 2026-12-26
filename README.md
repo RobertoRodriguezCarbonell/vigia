@@ -25,7 +25,14 @@ monitors. After that nobody else can register.
 
 The web app only answers on the machine it runs on, because it speaks plain
 HTTP. To reach it from other machines, put it behind an HTTPS proxy, or set
-`WEB_BIND=0.0.0.0` in `.env` on a network you trust.
+`WEB_BIND=0.0.0.0` in `.env` on a network you trust. The proxy must send
+`X-Forwarded-Proto: https`, so the session cookie is marked HTTPS-only.
+
+Wrong passwords and codes are limited: 100 every 15 minutes in total. Someone
+hammering the sign-in form can therefore keep you out while they keep at it;
+resetting the password (below) clears the count. Set `VIGIA_TRUSTED_PROXIES` to
+the number of proxies in front (usually 1) so each visitor gets a limit of
+their own, 10 every 15 minutes, and yours is not used up by others.
 
 ### Lost the admin password?
 

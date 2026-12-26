@@ -28,7 +28,15 @@ function sourceFiles(dir: string): string[] {
 /** Pages, route handlers and server actions: everything a browser can reach. */
 function isEntryPoint(relative: string, source: string): boolean {
   if (/(^|\/)(page|route)\.tsx?$/.test(relative)) return true;
-  return /^\s*["']use server["']/.test(source);
+  return /["']use server["']/.test(source);
+}
+
+/** Every exported function in the file has its own check, not just the first one. */
+function isGuarded(source: string): boolean {
+  const entryPoints =
+    source.match(/^export (default )?async function (?!generateMetadata)/gm) ?? [];
+  const checks = source.match(/await requireAdmin\(\)/g) ?? [];
+  return entryPoints.length > 0 && checks.length >= entryPoints.length;
 }
 
 describe("management screens and actions", () => {
@@ -40,7 +48,7 @@ describe("management screens and actions", () => {
       }))
       .filter(({ relative, source }) => isEntryPoint(relative, source))
       .filter(({ relative }) => !PUBLIC.has(relative))
-      .filter(({ source }) => !source.includes("await requireAdmin()"))
+      .filter(({ source }) => !isGuarded(source))
       .map(({ relative }) => relative);
 
     expect(unguarded).toEqual([]);

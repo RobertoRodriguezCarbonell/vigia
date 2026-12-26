@@ -63,6 +63,8 @@ export async function createAdmin(
   input: CreateAdminInput,
 ): Promise<CreateAdminResult> {
   if (input.expectedCode === null) return { ok: false, reason: "codeNotConfigured" };
+  // Asked before the code is compared: once set up, nobody learns whether a guess was right.
+  if (await adminExists(db)) return { ok: false, reason: "adminExists" };
   if (!codesMatch(input.code, input.expectedCode)) return { ok: false, reason: "wrongCode" };
 
   const email = input.email.trim().toLowerCase();
@@ -130,6 +132,8 @@ export async function resetAdminPassword(
         ),
       );
     await tx.delete(schema.session).where(eq(schema.session.userId, admin.id));
+    // Wrong passwords tried so far, by the admin or by anyone else, stop counting.
+    await tx.delete(schema.authAttempts).where(eq(schema.authAttempts.kind, "signIn"));
     return { ok: true, email: admin.email };
   });
 }

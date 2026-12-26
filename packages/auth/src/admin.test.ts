@@ -116,6 +116,15 @@ describe("admin account", () => {
       expect(await countUsers()).toBe(1);
     });
 
+    it("does not say whether a code is right once the account exists", async () => {
+      await create();
+
+      expect(await create({ code: "not-the-setup-code" })).toEqual({
+        ok: false,
+        reason: "adminExists",
+      });
+    });
+
     it("creates a single account when two people finish setup at once", async () => {
       const results = await Promise.all([
         create({ email: "first@example.com" }),
@@ -146,6 +155,19 @@ describe("admin account", () => {
   });
 
   describe("resetting the password", () => {
+    it("lets the admin sign in again after being locked out by wrong attempts", async () => {
+      await create();
+      await testDb.db.insert(schema.authAttempts).values([
+        { kind: "signIn", client: "10.0.0.1", attemptedAt: new Date() },
+        { kind: "reset", client: "10.0.0.1", attemptedAt: new Date() },
+      ]);
+
+      await resetAdminPassword(testDb.db, "a-brand-new-password");
+
+      const left = await testDb.db.select().from(schema.authAttempts);
+      expect(left.map((attempt) => attempt.kind)).toEqual(["reset"]);
+    });
+
     it("has nothing to reset before the account exists", async () => {
       expect(await resetAdminPassword(testDb.db, "a-brand-new-password")).toEqual({
         ok: false,

@@ -24,7 +24,12 @@ export function TextField({ name, label, help, invalid = false, ...input }: Prop
         {...input}
       />
       {help && (
-        <p id={`${name}-help`} className={`text-sm ${invalid ? "text-down" : "text-muted"}`}>
+        <p
+          id={`${name}-help`}
+          // Announced when the server refuses what was typed.
+          role={invalid ? "alert" : undefined}
+          className={`text-sm ${invalid ? "text-down" : "text-muted"}`}
+        >
           {help}
         </p>
       )}
