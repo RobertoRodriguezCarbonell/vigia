@@ -83,7 +83,8 @@
     "es": "Español"
   },
   "Navigation": {
-    "settings": "Settings"
+    "settings": "Settings",
+    "signOut": "Sign out"
   },
   "Settings": {
     "title": "Settings",
@@ -103,5 +104,74 @@
     "system": "Same as the system",
     "light": "Light",
     "dark": "Dark"
+  },
+  "AccessProblems": {
+    "database": {
+      "title": "The database cannot be reached",
+      "help": "Check that the database is running and that DATABASE_URL is set."
+    },
+    "secret": {
+      "title": "VIGIA_SECRET is not set",
+      "help": "Set the VIGIA_SECRET environment variable to a random value of at least 32 characters and restart Vigía. It signs the sessions of whoever signs in."
+    },
+    "setupCode": {
+      "title": "VIGIA_SETUP_CODE is not set",
+      "help": "Set the VIGIA_SETUP_CODE environment variable to a code of at least {minCodeLength} characters and restart Vigía. Only someone who knows it can create the admin account."
+    }
+  },
+  "Setup": {
+    "title": "Set up Vigía",
+    "intro": "Create the admin account. It is the only one that can sign in and manage monitors.",
+    "code": {
+      "label": "Setup code",
+      "help": "The value of VIGIA_SETUP_CODE in this installation.",
+      "error": "That is not the setup code of this installation."
+    },
+    "email": {
+      "label": "Email",
+      "help": "You will sign in with it. Vigía never sends email to it.",
+      "error": "Type a complete email address."
+    },
+    "password": {
+      "label": "Password",
+      "help": "At least {minPasswordLength} characters.",
+      "error": "Use a password of {minPasswordLength} to {maxPasswordLength} characters."
+    },
+    "submit": "Create account",
+    "submitting": "Creating…",
+    "notSaved": "The account could not be created. Check that the database is running and try again.",
+    "tooManyAttempts": "Too many wrong attempts. Wait a few minutes and try again."
+  },
+  "Login": {
+    "title": "Sign in",
+    "intro": "Sign in to manage this installation.",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "wrongCredentials": "That email and password do not match.",
+    "notAvailable": "Signing in is not working right now. Check that the database is running and try again.",
+    "passwordChanged": "The password was changed. Sign in with the new one, then remove VIGIA_RESET_CODE from the environment.",
+    "resetLink": "Lost your password? Reset it with the reset code.",
+    "tooManyAttempts": "Too many wrong attempts. Wait a few minutes and try again."
+  },
+  "Reset": {
+    "title": "Reset the password",
+    "intro": "Set a new password for the admin account. Every open session is closed.",
+    "code": {
+      "label": "Reset code",
+      "help": "The value of VIGIA_RESET_CODE in this installation.",
+      "error": "That is not the reset code of this installation."
+    },
+    "password": {
+      "label": "New password",
+      "help": "At least {minPasswordLength} characters.",
+      "error": "Use a password of {minPasswordLength} to {maxPasswordLength} characters."
+    },
+    "submit": "Change password",
+    "submitting": "Changing…",
+    "cancel": "Cancel",
+    "notSaved": "The password could not be changed. Check that the database is running and try again.",
+    "tooManyAttempts": "Too many wrong attempts. Wait a few minutes and try again."
   }
 }

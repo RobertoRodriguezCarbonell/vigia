@@ -3,6 +3,7 @@
 import { setDefaultLocale } from "@vigia/engine";
 import { revalidatePath } from "next/cache";
 import { isLocale } from "@/i18n/locale";
+import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { SettingsFormState } from "./form-state";
 
@@ -11,6 +12,7 @@ export async function saveSettings(
   previous: SettingsFormState,
   formData: FormData,
 ): Promise<SettingsFormState> {
+  await requireAdmin();
   const defaultLocale = formData.get("defaultLocale");
   if (!isLocale(defaultLocale)) return { ...previous, outcome: "untouched" };
 

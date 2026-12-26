@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  boolean,
   check,
   index,
   integer,
@@ -123,4 +124,102 @@ export const settings = pgTable(
     defaultLocale: text("default_locale").$type<InstanceLocale>(),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],
+);
+
+// The four tables below are the ones Better Auth reads and writes. Their
+// property names are Better Auth's own; do not rename them.
+
+const createdAt = () => timestamp("created_at", { withTimezone: true, mode: "date" }).notNull();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull();
+
+/** Someone who can sign in. Phase 1 has a single one, the admin, but nothing here limits it to one. */
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** Always stored trimmed and in lower case. */
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** One row per browser the user is signed in from. */
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)],
+);
+
+/** How a user signs in. The `credential` provider row holds the password hash. */
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    password: text("password"),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    scope: text("scope"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("account_user_id_idx").on(table.userId)],
+);
+
+/** Short-lived tokens Better Auth issues. Unused so far, but it expects the table. */
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+/** What someone was trying when they got it wrong. */
+export type AuthAttemptKind = "signIn" | "setup" | "reset";
+
+/**
+ * One row per wrong password or wrong code, kept only for a short window, so
+ * guessing can be slowed down whichever server answers the request.
+ */
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    kind: text("kind").$type<AuthAttemptKind>().notNull(),
+    /** The address the attempt came from, as far as the server can tell. */
+    client: text("client").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("auth_attempts_kind_attempted_at_idx").on(table.kind, table.attemptedAt)],
 );

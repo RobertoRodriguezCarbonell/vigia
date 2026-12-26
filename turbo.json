@@ -1,6 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["DATABASE_URL", "VIGIA_MIGRATIONS_DIR"],
+  "globalEnv": [
+    "DATABASE_URL",
+    "VIGIA_MIGRATIONS_DIR",
+    "VIGIA_RESET_CODE",
+    "VIGIA_SECRET",
+    "VIGIA_SETUP_CODE",
+    "VIGIA_TRUSTED_PROXIES"
+  ],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
     "typecheck": {},
