@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { SiteHeader } from "@/components/site-header";
+import { requireAdmin } from "@/lib/auth";
 import { readDefaultLocale } from "@/lib/settings";
 import { SettingsForm } from "./settings-form";
 
@@ -13,6 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
+  await requireAdmin();
   const [t, defaultLocale] = await Promise.all([getTranslations("Settings"), readDefaultLocale()]);
 
   return (

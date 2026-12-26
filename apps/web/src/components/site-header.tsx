@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { signOut } from "@/auth/actions";
+import { getAccess } from "@/lib/auth";
 import { LanguageSwitcher } from "./language-switcher";
 import { ThemeSwitcher } from "./theme-switcher";
 
 export async function SiteHeader() {
-  const t = await getTranslations("Navigation");
+  const [t, access] = await Promise.all([getTranslations("Navigation"), getAccess()]);
+  const signedIn = access.state === "signedIn";
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -12,9 +15,24 @@ export async function SiteHeader() {
         Vigía
       </Link>
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/settings" className="px-1 text-sm text-muted transition-colors hover:text-ink">
-          {t("settings")}
-        </Link>
+        {signedIn && (
+          <Link
+            href="/settings"
+            className="px-1 text-sm text-muted transition-colors hover:text-ink"
+          >
+            {t("settings")}
+          </Link>
+        )}
+        {signedIn && (
+          <form action={signOut}>
+            <button
+              type="submit"
+              className="cursor-pointer px-1 text-sm text-muted transition-colors hover:text-ink"
+            >
+              {t("signOut")}
+            </button>
+          </form>
+        )}
         <ThemeSwitcher />
         <LanguageSwitcher />
       </div>

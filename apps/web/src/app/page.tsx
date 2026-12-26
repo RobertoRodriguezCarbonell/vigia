@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { SiteHeader } from "@/components/site-header";
+import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 
 // Always rendered per request: it shows live status.
@@ -27,6 +28,7 @@ async function readInstallation(): Promise<Installation> {
 }
 
 export default async function DashboardPage() {
+  await requireAdmin();
   const [t, format, installation] = await Promise.all([
     getTranslations("Dashboard"),
     getFormatter(),

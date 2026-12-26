@@ -20,6 +20,9 @@ export type AuthOptions = {
 export function createAuth(db: Database, options: AuthOptions) {
   return betterAuth({
     secret: options.secret,
+    // Better Auth asks for a public address to build links and callbacks with. Vigía
+    // uses neither, and running without one logs a warning on every start.
+    baseURL: "http://localhost",
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

@@ -11,8 +11,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vigia/auth": "workspace:*",
     "@vigia/db": "workspace:*",
     "@vigia/engine": "workspace:*",
+    "better-auth": "^1.7.32",
     "next": "^16.5.3",
     "next-intl": "^4.17.5",
     "react": "^19.3.1",

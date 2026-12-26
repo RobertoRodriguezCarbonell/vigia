@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   // A self-contained server for the Docker image.
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
-  transpilePackages: ["@vigia/db", "@vigia/engine"],
+  transpilePackages: ["@vigia/auth", "@vigia/db", "@vigia/engine"],
 };
 
 export default withNextIntl(nextConfig);

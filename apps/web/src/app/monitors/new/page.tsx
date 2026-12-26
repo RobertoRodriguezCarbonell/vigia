@@ -12,6 +12,7 @@ import {
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { SiteHeader } from "@/components/site-header";
+import { requireAdmin } from "@/lib/auth";
 import { MonitorForm } from "./monitor-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewMonitorPage() {
+  await requireAdmin();
   const t = await getTranslations("NewMonitor");
 
   return (

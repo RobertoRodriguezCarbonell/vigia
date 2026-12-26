@@ -1,0 +1,48 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = import.meta.dirname;
+
+/** What anyone may open or call without being signed in. Think twice before adding to it. */
+const PUBLIC = new Set([
+  "app/setup/page.tsx",
+  "app/setup/actions.ts",
+  "app/login/page.tsx",
+  "app/login/actions.ts",
+  "app/reset/page.tsx",
+  "app/reset/actions.ts",
+  "auth/actions.ts",
+  "i18n/actions.ts",
+  "theme/actions.ts",
+]);
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(full);
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+/** Pages, route handlers and server actions: everything a browser can reach. */
+function isEntryPoint(relative: string, source: string): boolean {
+  if (/(^|\/)(page|route)\.tsx?$/.test(relative)) return true;
+  return /^\s*["']use server["']/.test(source);
+}
+
+describe("management screens and actions", () => {
+  it("all require a signed-in admin", () => {
+    const unguarded = sourceFiles(SRC)
+      .map((file) => ({
+        relative: path.relative(SRC, file).replaceAll("\\", "/"),
+        source: readFileSync(file, "utf8"),
+      }))
+      .filter(({ relative, source }) => isEntryPoint(relative, source))
+      .filter(({ relative }) => !PUBLIC.has(relative))
+      .filter(({ source }) => !source.includes("await requireAdmin()"))
+      .map(({ relative }) => relative);
+
+    expect(unguarded).toEqual([]);
+  });
+});

@@ -83,7 +83,8 @@
     "es": "Español"
   },
   "Navigation": {
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "signOut": "Salir"
   },
   "Settings": {
     "title": "Ajustes",
@@ -103,5 +104,71 @@
     "system": "El del sistema",
     "light": "Claro",
     "dark": "Oscuro"
+  },
+  "AccessProblems": {
+    "database": {
+      "title": "No se puede acceder a la base de datos",
+      "help": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida."
+    },
+    "secret": {
+      "title": "VIGIA_SECRET no está definida",
+      "help": "Define la variable de entorno VIGIA_SECRET con un valor aleatorio de al menos 32 caracteres y reinicia Vigía. Firma las sesiones de quien inicia sesión."
+    },
+    "setupCode": {
+      "title": "VIGIA_SETUP_CODE no está definida",
+      "help": "Define la variable de entorno VIGIA_SETUP_CODE con un código de al menos {minCodeLength} caracteres y reinicia Vigía. Solo quien lo conozca puede crear la cuenta de administrador."
+    }
+  },
+  "Setup": {
+    "title": "Configurar Vigía",
+    "intro": "Crea la cuenta de administrador. Es la única que puede iniciar sesión y gestionar monitores.",
+    "code": {
+      "label": "Código de instalación",
+      "help": "El valor de VIGIA_SETUP_CODE en esta instalación.",
+      "error": "Ese no es el código de instalación."
+    },
+    "email": {
+      "label": "Email",
+      "help": "Lo usarás para iniciar sesión. Vigía nunca envía correo a esta dirección.",
+      "error": "Escribe una dirección de email completa."
+    },
+    "password": {
+      "label": "Contraseña",
+      "help": "Al menos {minPasswordLength} caracteres.",
+      "error": "Usa una contraseña de entre {minPasswordLength} y {maxPasswordLength} caracteres."
+    },
+    "submit": "Crear cuenta",
+    "submitting": "Creando…",
+    "notSaved": "No se pudo crear la cuenta. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+  },
+  "Login": {
+    "title": "Iniciar sesión",
+    "intro": "Inicia sesión para gestionar esta instalación.",
+    "email": "Email",
+    "password": "Contraseña",
+    "submit": "Iniciar sesión",
+    "submitting": "Entrando…",
+    "wrongCredentials": "El email y la contraseña no coinciden.",
+    "notAvailable": "Ahora mismo no se puede iniciar sesión. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "passwordChanged": "La contraseña se ha cambiado. Inicia sesión con la nueva y después quita VIGIA_RESET_CODE del entorno.",
+    "resetLink": "¿Has perdido la contraseña? Restablécela con el código de restablecimiento."
+  },
+  "Reset": {
+    "title": "Restablecer la contraseña",
+    "intro": "Pon una contraseña nueva a la cuenta de administrador. Se cierran todas las sesiones abiertas.",
+    "code": {
+      "label": "Código de restablecimiento",
+      "help": "El valor de VIGIA_RESET_CODE en esta instalación.",
+      "error": "Ese no es el código de restablecimiento."
+    },
+    "password": {
+      "label": "Contraseña nueva",
+      "help": "Al menos {minPasswordLength} caracteres.",
+      "error": "Usa una contraseña de entre {minPasswordLength} y {maxPasswordLength} caracteres."
+    },
+    "submit": "Cambiar contraseña",
+    "submitting": "Cambiando…",
+    "cancel": "Cancelar",
+    "notSaved": "No se pudo cambiar la contraseña. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
   }
 }
