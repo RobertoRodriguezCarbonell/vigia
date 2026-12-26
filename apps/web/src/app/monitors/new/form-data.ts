@@ -16,6 +16,8 @@ export const monitorFields = [
 export type MonitorFormState = {
   values: Partial<Record<MonitorField, string>>;
   invalid: MonitorField[];
+  /** The channels ticked in the form. */
+  channelIds: string[];
   /** True when the monitor was valid but could not be saved. */
   notSaved: boolean;
 };
@@ -28,6 +30,11 @@ export function readFormValues(formData: FormData): Partial<Record<MonitorField,
     if (typeof value === "string") values[field] = value;
   }
   return values;
+}
+
+/** The channels ticked in the form. */
+export function readChannelIds(formData: FormData): string[] {
+  return formData.getAll("channelIds").filter((value) => typeof value === "string");
 }
 
 /** Turns the submitted form into a monitor. Blank fields are left out so the defaults apply. */
@@ -53,5 +60,7 @@ export function readMonitorForm(formData: FormData): MonitorInput {
   for (const [field, value] of Object.entries(optional)) {
     if (value !== undefined) Object.assign(input, { [field]: value });
   }
+  const channelIds = readChannelIds(formData);
+  if (channelIds.length > 0) input.channelIds = channelIds;
   return input;
 }

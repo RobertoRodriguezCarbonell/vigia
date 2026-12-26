@@ -5,7 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { type MonitorFormState, readFormValues, readMonitorForm } from "./form-data";
+import {
+  type MonitorFormState,
+  readChannelIds,
+  readFormValues,
+  readMonitorForm,
+} from "./form-data";
 
 /** Creates the monitor and returns to the dashboard, or sends back what needs fixing. */
 export async function addMonitor(
@@ -14,15 +19,16 @@ export async function addMonitor(
 ): Promise<MonitorFormState> {
   await requireAdmin();
   const values = readFormValues(formData);
+  const channelIds = readChannelIds(formData);
   const db = getDb();
-  if (!db) return { values, invalid: [], notSaved: true };
+  if (!db) return { values, channelIds, invalid: [], notSaved: true };
 
   try {
     const result = await createMonitor(db, readMonitorForm(formData));
-    if (!result.ok) return { values, invalid: result.invalid, notSaved: false };
+    if (!result.ok) return { values, channelIds, invalid: result.invalid, notSaved: false };
   } catch (error) {
     console.error("Could not save the monitor:", error);
-    return { values, invalid: [], notSaved: true };
+    return { values, channelIds, invalid: [], notSaved: true };
   }
 
   revalidatePath("/");

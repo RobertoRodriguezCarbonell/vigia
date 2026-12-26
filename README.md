@@ -46,6 +46,35 @@ Either way, every open session is closed.
   least 12 characters, redeploy, open `/reset` and type the code and the new
   password. Remove the variable afterwards.
 
+## Webhook notifications
+
+Under **Notifications**, add a webhook and choose the monitors it hears about.
+Vigía calls it when one of them goes down, becomes degraded or recovers: once
+per change, never once per failed check. The call is a `POST` with this JSON:
+
+```json
+{
+  "id": "358c3552-6316-4e78-918c-9874edf17177",
+  "event": "down",
+  "monitor": {
+    "id": "05f1b983-e546-4881-b0e4-c75d97f7ca98",
+    "name": "Shop",
+    "type": "http",
+    "url": "https://example.com/"
+  },
+  "status": "down",
+  "previousStatus": "up",
+  "message": "HTTP 503",
+  "occurredAt": "2026-12-25T10:00:30.000Z"
+}
+```
+
+`event` is `down`, `degraded` or `recovered`. Answer with any 2xx within 10
+seconds. Anything else, a redirect included, is retried after 1 minute, then 5
+minutes, 30 minutes and 2 hours, and given up on after the fifth attempt. A
+retry carries the same `id`, so use it to ignore a notification you already
+handled.
+
 ## Develop
 
 You need Node 22.9 or newer, pnpm and Docker.
@@ -79,7 +108,7 @@ database, so they never touch your development data. They use the
 | `packages/engine` | The check engine, shared by the web app and the worker |
 | `packages/auth`   | The admin account: creating it, signing in, resetting  |
 | `packages/db`     | Database schema, migrations and connection             |
-| `packages/notify` | Notification channels                                  |
+| `packages/notify` | Notification channels and the queue of deliveries      |
 
 The interface is available in English and Spanish. Every user-facing string
 lives in `apps/web/messages`; none is hard-coded.

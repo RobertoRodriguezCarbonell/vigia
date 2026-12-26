@@ -1,4 +1,5 @@
 import { type Database, schema } from "@vigia/db";
+import { attachChannels } from "@vigia/notify";
 import { and, asc, eq } from "drizzle-orm";
 import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
@@ -37,9 +38,12 @@ export type MonitorInput = {
   slowThresholdMs?: number;
   /** A certificate expiring within this many days is degraded. Zero never warns. */
   certExpiryDays?: number;
+  /** The channels that hear about this monitor. Ones that do not exist are ignored. */
+  channelIds?: string[];
 };
 
-export type MonitorField = keyof MonitorInput;
+/** The fields that can be refused. Channels are not one: unknown ones are just left out. */
+export type MonitorField = Exclude<keyof MonitorInput, "channelIds">;
 
 export type CreateMonitorResult = { ok: true; id: string } | { ok: false; invalid: MonitorField[] };
 
@@ -121,22 +125,27 @@ export async function createMonitor(
   }
   if (!url || invalid.length > 0) return { ok: false, invalid };
 
-  const [created] = await db
-    .insert(schema.monitors)
-    .values({
-      name,
-      type: "http",
-      config: { url: url.href, acceptedStatusCodes, expectedText },
-      intervalSeconds,
-      timeoutSeconds,
-      retries,
-      slowThresholdMs,
-      certExpiryDays,
-      nextCheckAt: now,
-      createdAt: now,
-    })
-    .returning({ id: schema.monitors.id });
-  return { ok: true, id: (created as { id: string }).id };
+  // One transaction: the first check may run at once, and must already find the channels.
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(schema.monitors)
+      .values({
+        name,
+        type: "http",
+        config: { url: url.href, acceptedStatusCodes, expectedText },
+        intervalSeconds,
+        timeoutSeconds,
+        retries,
+        slowThresholdMs,
+        certExpiryDays,
+        nextCheckAt: now,
+        createdAt: now,
+      })
+      .returning({ id: schema.monitors.id });
+    const id = (created as { id: string }).id;
+    await attachChannels(tx, id, input.channelIds ?? []);
+    return { ok: true, id };
+  });
 }
 
 /** Every monitor with its current state, oldest first. */
