@@ -3,9 +3,9 @@
 import {
   codesMatch,
   readCode,
-  recordFailedAttempt,
+  releaseAttempt,
+  reserveAttempt,
   resetAdminPassword,
-  tooManyAttempts,
 } from "@vigia/auth";
 import { redirect } from "next/navigation";
 import { clientAddress } from "@/lib/auth";
@@ -29,12 +29,11 @@ export async function resetPassword(
 
   let result: Awaited<ReturnType<typeof resetAdminPassword>>;
   try {
-    const client = await clientAddress();
-    if (await tooManyAttempts(db, "reset", client)) return { problem: "tooManyAttempts" };
-    if (!codesMatch(text(formData.get("code")), expectedCode)) {
-      await recordFailedAttempt(db, "reset", client);
-      return { problem: "wrongCode" };
-    }
+    // Counted before the code is looked at; given back only if it was right.
+    const attempt = await reserveAttempt(db, "reset", await clientAddress());
+    if (attempt === null) return { problem: "tooManyAttempts" };
+    if (!codesMatch(text(formData.get("code")), expectedCode)) return { problem: "wrongCode" };
+    await releaseAttempt(db, attempt);
     result = await resetAdminPassword(db, text(formData.get("password")));
   } catch (error) {
     console.error("Could not reset the password:", error);

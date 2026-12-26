@@ -1,4 +1,4 @@
-import { type Auth, adminExists, createAuth } from "@vigia/auth";
+import { type Auth, adminExists, clientFromForwardedFor, createAuth } from "@vigia/auth";
 import { nextCookies } from "better-auth/next-js";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -40,13 +40,12 @@ export async function getAuth(): Promise<Auth | null> {
 
 /**
  * The address this request came from, to count wrong passwords per visitor.
- * Only as trustworthy as the proxy in front, so there is also a limit that
- * ignores it.
+ * It is only known when VIGIA_TRUSTED_PROXIES says how many proxies in front
+ * of Vigía can be believed; without that every visitor counts as the same one.
  */
 export async function clientAddress(): Promise<string> {
-  const headerList = await headers();
-  const forwardedFor = headerList.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwardedFor || headerList.get("x-real-ip")?.trim() || "unknown";
+  const trustedProxies = Number.parseInt(process.env.VIGIA_TRUSTED_PROXIES ?? "", 10);
+  return clientFromForwardedFor((await headers()).get("x-forwarded-for"), trustedProxies);
 }
 
 export type Access =

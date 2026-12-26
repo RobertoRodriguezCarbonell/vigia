@@ -41,6 +41,7 @@ services:
       VIGIA_SETUP_CODE: ${VIGIA_SETUP_CODE:-}
       # Only while resetting a lost password from the browser.
       VIGIA_RESET_CODE: ${VIGIA_RESET_CODE:-}
+      VIGIA_TRUSTED_PROXIES: ${VIGIA_TRUSTED_PROXIES:-}
     ports:
       # Only reachable from this machine by default: the web app speaks plain
       # HTTP, so passwords would cross the network unencrypted. Put it behind an

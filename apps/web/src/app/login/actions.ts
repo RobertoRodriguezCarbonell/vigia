@@ -1,6 +1,6 @@
 "use server";
 
-import { recordFailedAttempt, tooManyAttempts } from "@vigia/auth";
+import { releaseAttempt, reserveAttempt } from "@vigia/auth";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -21,18 +21,23 @@ export async function signIn(
   if (!db || !auth) return { email, problem: "notAvailable" };
 
   try {
-    const client = await clientAddress();
-    if (await tooManyAttempts(db, "signIn", client)) return { email, problem: "tooManyAttempts" };
-    await auth.api.signInEmail({
-      body: { email: email.toLowerCase(), password: text(formData.get("password")) },
-      headers: await headers(),
-    });
-  } catch (error) {
-    // Better Auth answers a wrong email or password, or a malformed one, with a 4xx.
-    if (error instanceof APIError && error.statusCode < 500) {
-      await recordFailedAttempt(db, "signIn", await clientAddress()).catch(console.error);
-      return { email, problem: "wrongCredentials" };
+    // Counted before the password is looked at; given back only if it was right.
+    const attempt = await reserveAttempt(db, "signIn", await clientAddress());
+    if (attempt === null) return { email, problem: "tooManyAttempts" };
+    try {
+      await auth.api.signInEmail({
+        body: { email: email.toLowerCase(), password: text(formData.get("password")) },
+        headers: await headers(),
+      });
+    } catch (error) {
+      // Better Auth answers a wrong email or password, or a malformed one, with a 4xx.
+      if (error instanceof APIError && error.statusCode < 500) {
+        return { email, problem: "wrongCredentials" };
+      }
+      throw error;
     }
+    await releaseAttempt(db, attempt);
+  } catch (error) {
     console.error("Could not sign in:", error);
     return { email, problem: "notAvailable" };
   }

@@ -4,8 +4,8 @@ import {
   type CreateAdminResult,
   createAdmin,
   readCode,
-  recordFailedAttempt,
-  tooManyAttempts,
+  releaseAttempt,
+  reserveAttempt,
 } from "@vigia/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -28,19 +28,16 @@ export async function createAdminAccount(
 
   let result: CreateAdminResult;
   try {
-    const client = await clientAddress();
-    if (await tooManyAttempts(db, "setup", client)) {
-      return { email, invalid: [], problem: "tooManyAttempts" };
-    }
+    // Counted before the code is looked at; given back unless the code was wrong.
+    const attempt = await reserveAttempt(db, "setup", await clientAddress());
+    if (attempt === null) return { email, invalid: [], problem: "tooManyAttempts" };
     result = await createAdmin(db, {
       code: text(formData.get("code")),
       expectedCode: readCode(process.env.VIGIA_SETUP_CODE),
       email,
       password,
     });
-    if (!result.ok && result.reason === "wrongCode") {
-      await recordFailedAttempt(db, "setup", client);
-    }
+    if (result.ok || result.reason !== "wrongCode") await releaseAttempt(db, attempt);
   } catch (error) {
     console.error("Could not create the admin account:", error);
     return { email, invalid: [], problem: "notSaved" };
