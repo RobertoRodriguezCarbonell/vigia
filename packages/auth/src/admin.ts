@@ -98,8 +98,7 @@ export async function createAdmin(
 }
 
 export type ResetPasswordResult =
-  | { ok: true; email: string }
-  | { ok: false; reason: "noAdmin" | "invalidPassword" };
+  { ok: true; email: string } | { ok: false; reason: "noAdmin" | "invalidPassword" };
 
 /**
  * Gives the admin (the oldest account) a new password and signs them out
