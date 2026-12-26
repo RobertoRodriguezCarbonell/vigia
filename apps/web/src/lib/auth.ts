@@ -38,6 +38,17 @@ export async function getAuth(): Promise<Auth | null> {
   return auth;
 }
 
+/**
+ * The address this request came from, to count wrong passwords per visitor.
+ * Only as trustworthy as the proxy in front, so there is also a limit that
+ * ignores it.
+ */
+export async function clientAddress(): Promise<string> {
+  const headerList = await headers();
+  const forwardedFor = headerList.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwardedFor || headerList.get("x-real-ip")?.trim() || "unknown";
+}
+
 export type Access =
   /** Nobody can sign in until the installation is fixed. */
   | { state: "unavailable"; problem: "database" | "secret" }

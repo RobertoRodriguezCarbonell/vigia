@@ -139,7 +139,8 @@
     },
     "submit": "Crear cuenta",
     "submitting": "Creando…",
-    "notSaved": "No se pudo crear la cuenta. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+    "notSaved": "No se pudo crear la cuenta. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "tooManyAttempts": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo."
   },
   "Login": {
     "title": "Iniciar sesión",
@@ -151,7 +152,8 @@
     "wrongCredentials": "El email y la contraseña no coinciden.",
     "notAvailable": "Ahora mismo no se puede iniciar sesión. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
     "passwordChanged": "La contraseña se ha cambiado. Inicia sesión con la nueva y después quita VIGIA_RESET_CODE del entorno.",
-    "resetLink": "¿Has perdido la contraseña? Restablécela con el código de restablecimiento."
+    "resetLink": "¿Has perdido la contraseña? Restablécela con el código de restablecimiento.",
+    "tooManyAttempts": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo."
   },
   "Reset": {
     "title": "Restablecer la contraseña",
@@ -169,6 +171,7 @@
     "submit": "Cambiar contraseña",
     "submitting": "Cambiando…",
     "cancel": "Cancelar",
-    "notSaved": "No se pudo cambiar la contraseña. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+    "notSaved": "No se pudo cambiar la contraseña. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "tooManyAttempts": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo."
   }
 }

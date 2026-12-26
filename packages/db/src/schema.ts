@@ -204,3 +204,22 @@ export const verification = pgTable(
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
+
+/** What someone was trying when they got it wrong. */
+export type AuthAttemptKind = "signIn" | "setup" | "reset";
+
+/**
+ * One row per wrong password or wrong code, kept only for a short window, so
+ * guessing can be slowed down whichever server answers the request.
+ */
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    kind: text("kind").$type<AuthAttemptKind>().notNull(),
+    /** The address the attempt came from, as far as the server can tell. */
+    client: text("client").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true, mode: "date" }).notNull(),
+  },
+  (table) => [index("auth_attempts_kind_attempted_at_idx").on(table.kind, table.attemptedAt)],
+);

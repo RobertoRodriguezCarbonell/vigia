@@ -12,16 +12,32 @@ Vercel + Neon.
 You need Docker. Then:
 
 ```sh
-cp .env.example .env   # and change POSTGRES_PASSWORD
+cp .env.example .env   # and fill in the values it explains
 docker compose up
 ```
 
 Open http://localhost:3000. That one command starts the web app, the worker
 and Postgres, and applies the database migrations.
 
-The web app only answers on the machine it runs on. Vigía has no sign-in yet, so
-anyone who can open it can manage monitors; to reach it from other machines
-anyway, set `WEB_BIND=0.0.0.0` in `.env`.
+The first time, Vigía asks for the setup code (`VIGIA_SETUP_CODE` in your
+`.env`) and creates the admin account: the only one that can sign in and manage
+monitors. After that nobody else can register.
+
+The web app only answers on the machine it runs on, because it speaks plain
+HTTP. To reach it from other machines, put it behind an HTTPS proxy, or set
+`WEB_BIND=0.0.0.0` in `.env` on a network you trust.
+
+### Lost the admin password?
+
+Vigía sends no email, so you reset it by proving you run the installation.
+Either way, every open session is closed.
+
+- **With a shell (Docker):** run
+  `docker compose exec web node worker/reset-password.cjs` and type the new
+  password.
+- **Without one (Vercel and the like):** set `VIGIA_RESET_CODE` to a code of at
+  least 12 characters, redeploy, open `/reset` and type the code and the new
+  password. Remove the variable afterwards.
 
 ## Develop
 
@@ -29,7 +45,7 @@ You need Node 22.9 or newer, pnpm and Docker.
 
 ```sh
 pnpm install
-cp .env.example .env            # set the same password in DATABASE_URL
+cp .env.example .env            # fill it in; same password in DATABASE_URL
 docker compose up -d postgres   # just the database
 pnpm dev                        # web app on :3000 and the worker
 ```
@@ -54,6 +70,7 @@ database, so they never touch your development data. They use the
 | `apps/web`        | Next.js app: interface, API and public pages           |
 | `apps/worker`     | Long-running process that runs the engine in a loop    |
 | `packages/engine` | The check engine, shared by the web app and the worker |
+| `packages/auth`   | The admin account: creating it, signing in, resetting  |
 | `packages/db`     | Database schema, migrations and connection             |
 | `packages/notify` | Notification channels                                  |
 

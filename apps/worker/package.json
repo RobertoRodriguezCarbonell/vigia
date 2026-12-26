@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@vigia/auth": "workspace:*",
     "@vigia/db": "workspace:*",
     "@vigia/engine": "workspace:*"
   },

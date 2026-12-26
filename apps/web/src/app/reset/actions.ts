@@ -1,7 +1,14 @@
 "use server";
 
-import { codesMatch, readCode, resetAdminPassword } from "@vigia/auth";
+import {
+  codesMatch,
+  readCode,
+  recordFailedAttempt,
+  resetAdminPassword,
+  tooManyAttempts,
+} from "@vigia/auth";
 import { redirect } from "next/navigation";
+import { clientAddress } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { ResetFormState } from "./form-state";
 
@@ -19,10 +26,15 @@ export async function resetPassword(
   const db = getDb();
   // Without a reset code there is no reset at all, whatever was typed.
   if (expectedCode === null || !db) return { problem: "notSaved" };
-  if (!codesMatch(text(formData.get("code")), expectedCode)) return { problem: "wrongCode" };
 
   let result: Awaited<ReturnType<typeof resetAdminPassword>>;
   try {
+    const client = await clientAddress();
+    if (await tooManyAttempts(db, "reset", client)) return { problem: "tooManyAttempts" };
+    if (!codesMatch(text(formData.get("code")), expectedCode)) {
+      await recordFailedAttempt(db, "reset", client);
+      return { problem: "wrongCode" };
+    }
     result = await resetAdminPassword(db, text(formData.get("password")));
   } catch (error) {
     console.error("Could not reset the password:", error);

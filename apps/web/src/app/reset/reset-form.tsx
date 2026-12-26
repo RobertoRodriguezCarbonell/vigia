@@ -33,9 +33,9 @@ export function ResetForm(props: { minPasswordLength: number; maxPasswordLength:
         required
       />
 
-      {state.problem === "notSaved" && (
+      {(state.problem === "notSaved" || state.problem === "tooManyAttempts") && (
         <p role="alert" className="text-sm text-down">
-          {t("notSaved")}
+          {t(state.problem)}
         </p>
       )}
 

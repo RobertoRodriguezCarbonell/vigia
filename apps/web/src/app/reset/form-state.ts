@@ -1,3 +1,3 @@
 export type ResetFormState = {
-  problem: null | "wrongCode" | "invalidPassword" | "notSaved";
+  problem: null | "wrongCode" | "tooManyAttempts" | "invalidPassword" | "notSaved";
 };
