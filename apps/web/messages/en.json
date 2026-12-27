@@ -318,6 +318,7 @@
   "Navigation": {
     "incidents": "Incidents",
     "notifications": "Notifications",
+    "statusPage": "Status page",
     "settings": "Settings",
     "signOut": "Sign out"
   },
@@ -573,5 +574,96 @@
     "saved": "Saved",
     "notSaved": "It could not be saved. Check that the database is running and try again.",
     "unreachable": "The channels could not be read. Check that the database is running and try again."
+  },
+  "StatusPage": {
+    "fallbackName": "Service status",
+    "overall": {
+      "up": "All services are working",
+      "degraded": "{count, plural, one {# service is working, with problems} other {# services are working, with problems}}",
+      "down": "{count, plural, one {# service is down} other {# services are down}}",
+      "noData": "Waiting for the first checks"
+    },
+    "noServices": "There are no services to show yet.",
+    "status": {
+      "up": "Working",
+      "degraded": "Working, with problems",
+      "down": "Down",
+      "pending": "No data yet",
+      "paused": "Not being checked"
+    },
+    "bars": {
+      "summary": "{percent} available in the last 90 days",
+      "summaryNoData": "No data in the last 90 days",
+      "availability": "{percent} available",
+      "from": "90 days ago",
+      "to": "Today",
+      "day": "{date}: {percent} available",
+      "dayNoData": "{date}: no data"
+    },
+    "legend": {
+      "label": "What the colours mean",
+      "up": "No outages",
+      "partial": "A short outage",
+      "down": "A long outage",
+      "none": "No data"
+    },
+    "incidents": {
+      "title": "Recent incidents",
+      "empty": "No incidents in the last 90 days.",
+      "ongoing": "{service} is down",
+      "since": "Since <time></time>",
+      "resolved": "{service} was down for {duration}"
+    },
+    "duration": {
+      "minutes": "{count, plural, =0 {less than a minute} one {# minute} other {# minutes}}",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "days": "{count, plural, one {# day} other {# days}}"
+    },
+    "updated": "Updated <time></time>",
+    "poweredBy": "Monitored with Vigía"
+  },
+  "StatusPageSettings": {
+    "title": "Status page",
+    "intro": "A public page your customers can check: how each service is doing now, the last 90 days and the recent incidents. Anyone can open it without signing in.",
+    "unreachable": "The settings of the status page could not be read. Check that the database is running and try again.",
+    "state": {
+      "on": "The page is public at <link></link>.",
+      "off": "The page is off: nobody but you can open it."
+    },
+    "enabled": {
+      "label": "Publish the status page",
+      "help": "While it is off, its address answers \"not found\"."
+    },
+    "name": {
+      "label": "Name of the page",
+      "help": "What visitors see at the top, such as the name of your company. Optional.",
+      "error": "Use a shorter name, up to {maxNameLength} characters."
+    },
+    "monitors": {
+      "label": "Services it shows",
+      "help": "Each one appears under its monitor's name. Its address and what its checks say are never shown.",
+      "none": "No monitors yet. Add one and choose it here."
+    },
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "notSaved": "It could not be saved. Check that the database is running and try again.",
+    "logo": {
+      "title": "Logo",
+      "help": "Shown next to the name. A PNG, JPEG, GIF or WebP image of up to {maxKilobytes} KB.",
+      "current": "The logo now",
+      "none": "No logo yet.",
+      "choose": "Image",
+      "upload": "Upload logo",
+      "uploading": "Uploading…",
+      "remove": "Remove logo",
+      "removing": "Removing…",
+      "saved": "Logo saved",
+      "removed": "Logo removed",
+      "tooLarge": "That image is too large. Use one of up to {maxKilobytes} KB.",
+      "notAnImage": "That file is not a PNG, JPEG, GIF or WebP image.",
+      "missing": "Choose an image first.",
+      "notSaved": "The logo could not be saved. Check that the database is running and try again."
+    }
   }
 }

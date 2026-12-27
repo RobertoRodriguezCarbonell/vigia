@@ -36,6 +36,7 @@ export {
 } from "./incidents";
 export * from "./monitors";
 export * from "./settings";
+export * from "./status-page";
 export * from "./uptime";
 
 /**

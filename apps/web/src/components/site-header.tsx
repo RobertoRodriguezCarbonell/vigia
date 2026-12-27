@@ -33,6 +33,14 @@ export async function SiteHeader() {
         )}
         {signedIn && (
           <Link
+            href="/settings/status-page"
+            className="px-1 text-sm text-muted transition-colors hover:text-ink"
+          >
+            {t("statusPage")}
+          </Link>
+        )}
+        {signedIn && (
+          <Link
             href="/settings"
             className="px-1 text-sm text-muted transition-colors hover:text-ink"
           >

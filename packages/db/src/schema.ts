@@ -123,6 +123,8 @@ export const monitors = pgTable(
      * with it is that monitor's job. Random, and unique among monitors.
      */
     heartbeatToken: text("heartbeat_token").unique(),
+    /** Whether the public status page lists this monitor, under its name. */
+    onStatusPage: boolean("on_status_page").notNull().default(false),
     /** When the heartbeat address was last called. */
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true, mode: "date" }),
     // The latest result, repeated here so listing monitors needs no join.
@@ -302,6 +304,30 @@ export const settings = pgTable(
     maintenanceRanAt: timestamp("maintenance_ran_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],
+);
+
+/** The kinds of image a logo can be. Checked from the file itself, not from what it claims to be. */
+export type LogoType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+/**
+ * The public status page: whether it is on, and how it presents itself. Always
+ * a single row. Which monitors it lists is said by each monitor.
+ */
+export const statusPage = pgTable(
+  "status_page",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** Off until the owner turns it on: nothing is public by default. */
+    enabled: boolean("enabled").notNull().default(false),
+    /** What the page is called. Empty until the owner names it. */
+    name: text("name").notNull().default(""),
+    /** The logo, in base64, or null when there is none. Small enough to live here. */
+    logo: text("logo"),
+    logoType: text("logo_type").$type<LogoType>(),
+    /** When the logo last changed, so browsers know to fetch the new one. */
+    logoUpdatedAt: timestamp("logo_updated_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [check("status_page_single_row", sql`${table.id} = 1`)],
 );
 
 // The four tables below are the ones Better Auth reads and writes. Their

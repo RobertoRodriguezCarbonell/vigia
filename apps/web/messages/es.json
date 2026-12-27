@@ -318,6 +318,7 @@
   "Navigation": {
     "incidents": "Incidentes",
     "notifications": "Avisos",
+    "statusPage": "Página de estado",
     "settings": "Ajustes",
     "signOut": "Salir"
   },
@@ -573,5 +574,96 @@
     "saved": "Guardado",
     "notSaved": "No se ha podido guardar. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
     "unreachable": "No se han podido leer los canales. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+  },
+  "StatusPage": {
+    "fallbackName": "Estado del servicio",
+    "overall": {
+      "up": "Todos los servicios funcionan",
+      "degraded": "{count, plural, one {# servicio funciona, con problemas} other {# servicios funcionan, con problemas}}",
+      "down": "{count, plural, one {# servicio está caído} other {# servicios están caídos}}",
+      "noData": "Esperando las primeras comprobaciones"
+    },
+    "noServices": "Todavía no hay servicios que mostrar.",
+    "status": {
+      "up": "Funciona",
+      "degraded": "Funciona, con problemas",
+      "down": "Caído",
+      "pending": "Aún sin datos",
+      "paused": "No se está comprobando"
+    },
+    "bars": {
+      "summary": "{percent} de disponibilidad en los últimos 90 días",
+      "summaryNoData": "Sin datos en los últimos 90 días",
+      "availability": "{percent} de disponibilidad",
+      "from": "Hace 90 días",
+      "to": "Hoy",
+      "day": "{date}: {percent} de disponibilidad",
+      "dayNoData": "{date}: sin datos"
+    },
+    "legend": {
+      "label": "Qué significan los colores",
+      "up": "Sin caídas",
+      "partial": "Una caída breve",
+      "down": "Una caída larga",
+      "none": "Sin datos"
+    },
+    "incidents": {
+      "title": "Incidentes recientes",
+      "empty": "Ningún incidente en los últimos 90 días.",
+      "ongoing": "{service} está caído",
+      "since": "Desde <time></time>",
+      "resolved": "{service} estuvo caído {duration}"
+    },
+    "duration": {
+      "minutes": "{count, plural, =0 {menos de un minuto} one {# minuto} other {# minutos}}",
+      "hours": "{count, plural, one {# hora} other {# horas}}",
+      "days": "{count, plural, one {# día} other {# días}}"
+    },
+    "updated": "Actualizado <time></time>",
+    "poweredBy": "Vigilado con Vigía"
+  },
+  "StatusPageSettings": {
+    "title": "Página de estado",
+    "intro": "Una página pública que tus clientes pueden consultar: cómo está cada servicio ahora, los últimos 90 días y los incidentes recientes. Cualquiera puede abrirla sin iniciar sesión.",
+    "unreachable": "No se pudieron leer los ajustes de la página de estado. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "state": {
+      "on": "La página es pública en <link></link>.",
+      "off": "La página está desactivada: nadie más que tú puede abrirla."
+    },
+    "enabled": {
+      "label": "Publicar la página de estado",
+      "help": "Mientras está desactivada, su dirección responde «no encontrada»."
+    },
+    "name": {
+      "label": "Nombre de la página",
+      "help": "Lo que ven los visitantes arriba, por ejemplo el nombre de tu empresa. Opcional.",
+      "error": "Usa un nombre más corto, de hasta {maxNameLength} caracteres."
+    },
+    "monitors": {
+      "label": "Servicios que muestra",
+      "help": "Cada uno aparece con el nombre de su monitor. Su dirección y lo que dicen sus comprobaciones no se muestran nunca.",
+      "none": "Todavía no hay monitores. Añade uno y elígelo aquí."
+    },
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "notSaved": "No se pudo guardar. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "logo": {
+      "title": "Logo",
+      "help": "Se muestra junto al nombre. Una imagen PNG, JPEG, GIF o WebP de hasta {maxKilobytes} KB.",
+      "current": "El logo actual",
+      "none": "Todavía no hay logo.",
+      "choose": "Imagen",
+      "upload": "Subir logo",
+      "uploading": "Subiendo…",
+      "remove": "Quitar logo",
+      "removing": "Quitando…",
+      "saved": "Logo guardado",
+      "removed": "Logo quitado",
+      "tooLarge": "Esa imagen es demasiado grande. Usa una de hasta {maxKilobytes} KB.",
+      "notAnImage": "Ese archivo no es una imagen PNG, JPEG, GIF o WebP.",
+      "missing": "Elige primero una imagen.",
+      "notSaved": "No se pudo guardar el logo. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+    }
   }
 }
