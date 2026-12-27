@@ -19,9 +19,17 @@ docker compose up
 Open http://localhost:3000. That one command starts the web app, the worker
 and Postgres, and applies the database migrations.
 
-The first time, Vigía asks for the setup code (`VIGIA_SETUP_CODE` in your
-`.env`) and creates the admin account: the only one that can sign in and manage
-monitors. After that nobody else can register.
+The first time, a short wizard takes you from an empty installation to a
+working monitor:
+
+1. Choose the language of the installation.
+2. Create the admin account, with the setup code (`VIGIA_SETUP_CODE` in your
+   `.env`). It is the only account that can sign in and manage monitors;
+   after that nobody else can register.
+3. Add a first monitor: the address of your website is enough.
+4. Add a notification channel, or skip it and add one later.
+
+The wizard is only there until the account exists.
 
 The web app only answers on the machine it runs on, because it speaks plain
 HTTP. To reach it from other machines, put it behind an HTTPS proxy, or set

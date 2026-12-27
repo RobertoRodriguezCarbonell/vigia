@@ -2,12 +2,19 @@ import type { ReactNode } from "react";
 import { SiteHeader } from "./site-header";
 
 /** The frame shared by the screens that come before signing in. */
-export function AccountPage(props: { title: string; intro: string; children: ReactNode }) {
+export function AccountPage(props: {
+  title: string;
+  intro: string;
+  /** A line above the title, such as which step of the setup this is. */
+  eyebrow?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 py-8">
       <SiteHeader />
       <main className="flex flex-col gap-8 py-12">
         <div className="flex flex-col gap-2">
+          {props.eyebrow && <p className="text-sm text-muted">{props.eyebrow}</p>}
           <h1 className="text-3xl font-semibold tracking-tight">{props.title}</h1>
           <p className="text-muted">{props.intro}</p>
         </div>

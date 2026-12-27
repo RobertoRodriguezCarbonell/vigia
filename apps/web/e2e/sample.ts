@@ -3,6 +3,9 @@ export const sample = {
   pageName: "Acme status",
   setupCode: "an-e2e-setup-code",
   admin: { email: "owner@example.test", password: "an-e2e-password-for-the-owner" },
+  /** What the owner adds in the setup wizard. */
+  firstMonitor: { url: "https://tienda.example.com", name: "Tienda" },
+  firstChannel: "https://hooks.example.com/vigia",
   services: { up: "Shop", down: "API", degraded: "Blog" },
   /** A monitor the owner did not put on the page. */
   hidden: "Internal tools",

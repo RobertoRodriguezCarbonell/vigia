@@ -19,6 +19,10 @@ export function ChannelForm(props: {
   monitors: MonitorOption[];
   maxNameLength: number;
   maxRecipients: number;
+  /** What saves the form. The Notifications screen's own, unless another is given. */
+  action?: (previous: ChannelFormState, formData: FormData) => Promise<ChannelFormState>;
+  /** The words on the button, when they are not the usual ones. */
+  submitLabel?: string;
 }) {
   const t = useTranslations("Notifications");
   const initial: ChannelFormState = {
@@ -28,7 +32,7 @@ export function ChannelForm(props: {
     invalid: [],
     outcome: "untouched",
   };
-  const [state, formAction, pending] = useActionState(addChannel, initial);
+  const [state, formAction, pending] = useActionState(props.action ?? addChannel, initial);
   const [type, setType] = useState<ChannelValues["type"]>(initial.values.type);
   const invalid = (name: string) => state.invalid.includes(name);
   const values = {
@@ -171,7 +175,7 @@ export function ChannelForm(props: {
           disabled={pending}
           className="rounded-md bg-ink px-4 py-2 font-medium text-paper disabled:opacity-60"
         >
-          {pending ? t("submitting") : t("submit")}
+          {pending ? t("submitting") : (props.submitLabel ?? t("submit"))}
         </button>
         {/* Always present so screen readers announce the change. */}
         <p aria-live="polite" className="text-sm">

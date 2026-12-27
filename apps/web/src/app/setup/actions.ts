@@ -7,15 +7,45 @@ import {
   releaseAttempt,
   reserveAttempt,
 } from "@vigia/auth";
-import { headers } from "next/headers";
+import { setDefaultLocale } from "@vigia/engine";
+import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getLocale } from "next-intl/server";
+import { isLocale, LOCALE_COOKIE } from "@/i18n/locale";
 import { clientAddress, getAuth } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { startWizard } from "@/lib/setup-wizard";
 import type { SetupFormState } from "./form-state";
 
 const text = (value: FormDataEntryValue | null) => (typeof value === "string" ? value : "");
 
-/** Creates the admin account of a fresh installation and signs them in. */
+const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
+
+/**
+ * The first step of the wizard: the language. It is kept in the browser of
+ * whoever chose it, like the language switcher does, and becomes the
+ * installation's when the account is created. Nothing is saved before that:
+ * anyone can open a fresh installation, and only who has the setup code
+ * should be able to change it.
+ */
+export async function chooseSetupLanguage(formData: FormData): Promise<void> {
+  const locale = formData.get("locale");
+  if (isLocale(locale)) {
+    (await cookies()).set(LOCALE_COOKIE, locale, {
+      maxAge: ONE_YEAR_IN_SECONDS,
+      sameSite: "lax",
+      path: "/",
+    });
+    revalidatePath("/", "layout");
+  }
+  redirect("/setup?step=account");
+}
+
+/**
+ * Creates the admin account of a fresh installation, makes the language the
+ * wizard is in the installation's, signs them in and goes on with the wizard.
+ */
 export async function createAdminAccount(
   _previous: SetupFormState,
   formData: FormData,
@@ -50,6 +80,14 @@ export async function createAdminAccount(
   }
 
   try {
+    // The language chosen in the first step, now that someone with the code is behind it.
+    await setDefaultLocale(db, await getLocale());
+  } catch (error) {
+    // The account exists; the language can be set again in Settings.
+    console.error("Could not save the language of the installation:", error);
+  }
+
+  try {
     await auth.api.signInEmail({
       body: { email: result.email, password },
       headers: await headers(),
@@ -59,5 +97,6 @@ export async function createAdminAccount(
     console.error("Could not sign in after creating the admin account:", error);
     redirect("/login");
   }
-  redirect("/");
+  await startWizard();
+  redirect("/setup/monitor");
 }

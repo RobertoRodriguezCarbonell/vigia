@@ -8,7 +8,6 @@ import {
   createMonitor,
   runTick,
   saveStatusPage,
-  setDefaultLocale,
   setStatusPageLogo,
 } from "@vigia/engine";
 import { E2E_PORT } from "../playwright.config";
@@ -16,7 +15,8 @@ import { sample } from "./sample";
 
 // Starts the app for the browser tests, on a database made here with sample
 // data: a status page with three services (one working, one down, one with
-// problems), a monitor left off it, and a few days of history.
+// problems), a monitor left off it, and a few days of history. It has no
+// account and no language yet: the setup wizard's test gives it both.
 
 const rootEnvFile = path.join(import.meta.dirname, "../../../.env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
@@ -97,8 +97,6 @@ async function seed(db: Database): Promise<void> {
     [sample.services.degraded]: slow,
   });
 
-  // Spanish, so the tests can tell the installation's language from the browser's.
-  await setDefaultLocale(db, "es");
   await setStatusPageLogo(db, LOGO);
   await saveStatusPage(db, {
     enabled: true,
