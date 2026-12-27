@@ -50,6 +50,7 @@ describe("the HTTP check", () => {
       timeoutMs: 5000,
       acceptedStatusCodes: "200-299",
       expectedText: null,
+      allowPrivate: true,
       ...overrides,
     });
 
@@ -116,6 +117,7 @@ describe("the HTTP check", () => {
       timeoutMs: 5000,
       acceptedStatusCodes: "200-299",
       expectedText: null,
+      allowPrivate: true,
     });
 
     expect(outcome).toEqual({

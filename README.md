@@ -113,24 +113,33 @@ data.
 
 ### Where a website check may go
 
-You can point a monitor at your own network on purpose: `localhost`, a
-`10.x` or `192.168.x` address, an internal host name. That is allowed, and so
-are redirects among such addresses.
+You can point a monitor at your own network on purpose. A monitor's checks
+may go to this machine or to a private address when:
+
+- its address says so by itself: `localhost`, or an address such as
+  `10.0.0.5` or `192.168.1.20`; or
+- you tick **This address is inside my private network** in its settings,
+  which is what an internal host name needs.
+
+Such a monitor follows redirects among private addresses, and out to the
+internet and back.
 
 What a check does not do is end up somewhere you did not choose:
 
-- **A redirect from the internet into a private network is not followed.** A
-  site you monitor cannot send the check to `http://10.0.0.5/admin` or to
-  `localhost`. The check is stored as down, and its message says why.
-- **Link-local and cloud metadata addresses are never reached**, as a
-  monitor's address or as a redirect: `169.254.0.0/16` (where
+- **A monitor of the internet never reaches a private address.** A site you
+  monitor cannot send the check to `http://10.0.0.5/admin` or to `localhost`
+  with a redirect, nor by changing what its name resolves to. The check is
+  stored as down, and its message says why.
+- **Link-local and cloud metadata addresses are never reached**, by any
+  monitor, as its address or as a redirect: `169.254.0.0/16` (where
   `169.254.169.254` hands out a cloud machine's credentials), `fe80::/10`, and
-  the metadata addresses of other providers.
+  the metadata addresses providers keep elsewhere.
 - **Redirects are followed five times at most**, and only to `http` or `https`
   addresses.
 - All of this is judged on the IP address the connection is made to, not on
   the name: a host name that resolves to one of those addresses is refused
-  like the address itself.
+  like the address itself. An IPv4 address written as an IPv6 one is judged
+  as the IPv4 address it is.
 
 This covers website monitors. A TCP, Postgres, Redis or DNS monitor connects
 only to the address you gave it, and follows nothing.

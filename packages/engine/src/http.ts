@@ -53,28 +53,41 @@ const describeKind = {
 };
 
 /**
+ * Whether a URL says by itself that it is on this machine or on a private
+ * network: `localhost`, or an address such as `10.0.0.5`. Whoever types one
+ * of those means it. A name does not say: where it leads is up to whoever
+ * runs its name server, today and tomorrow.
+ */
+export function pointsAtPrivateAddress(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  return isIP(host) !== 0 && classifyAddress(host) === "private";
+}
+
+/**
  * One address of the way to the answer: the monitor's own, or one it was
  * redirected to. The addresses are the ones the connection will be made to,
  * so what is judged here is what is reached.
  */
-type Hop = { url: URL; addresses: string[]; kind: "public" | "private" };
+type Hop = { url: URL; addresses: string[] };
 
 /**
  * Works out where a hop leads and whether the check may go there. Link-local
  * and cloud metadata addresses are never reached. A private address is
- * reached when the monitor itself points at one; a redirect that leads there
- * from a public address is not followed.
+ * reached only by a monitor that is meant to check a private network: a site
+ * out on the internet cannot send the check inside, by a redirect or by
+ * changing what its name stands for.
  */
 async function vetHop(
   url: URL,
-  cameFrom: "public" | "private" | null,
+  rules: { allowPrivate: boolean; redirected: boolean },
   resolve: ResolveHost,
 ): Promise<Hop> {
   // URL keeps the brackets around an IPv6 address; neither the resolver nor the socket wants them.
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [host] : await resolve(host);
   if (addresses.length === 0) throw Object.assign(new Error("no address"), { code: "ENOTFOUND" });
-  const redirected = cameFrom !== null;
 
   // A name can stand for several addresses, and any of them may be the one reached.
   const kinds = addresses.map(classifyAddress);
@@ -82,18 +95,22 @@ async function vetHop(
   const where = (address: string) => (address === host ? address : `${host} is ${address}`);
   if (kinds.includes("forbidden")) {
     throw new Refusal(
-      redirected
+      rules.redirected
         ? `Refused a redirect to ${describeKind.forbidden} (${where(worst("forbidden"))})`
         : `Refused: ${describeKind.forbidden} is not checked (${where(worst("forbidden"))})`,
     );
   }
-  const kind = kinds.includes("private") ? "private" : "public";
-  if (cameFrom === "public" && kind === "private") {
+  if (kinds.includes("private") && !rules.allowPrivate) {
+    const reason = "this monitor is not set to check a private network";
     throw new Refusal(
-      `Refused a redirect from a public address to ${describeKind.private} (${where(worst("private"))})`,
+      rules.redirected
+        ? `Refused a redirect to ${describeKind.private} (${where(worst("private"))}): ${reason}`
+        : worst("private") === host
+          ? `Refused: ${host} is ${describeKind.private}, and ${reason}`
+          : `Refused: ${host} resolves to ${describeKind.private} (${worst("private")}), and ${reason}`,
     );
   }
-  return { url, addresses, kind };
+  return { url, addresses };
 }
 
 /** A resolver for the connection of one hop: it answers with the addresses that were judged, and no others. */
@@ -137,7 +154,7 @@ function ask(
 /**
  * Up when the address answers with an accepted status code, and with the
  * expected text if there is one. Redirects are followed one at a time, a few
- * at most, and only to where a check may go: see `vetHop`.
+ * at most, and only to where this monitor's checks may go: see `vetHop`.
  */
 export async function runHttpCheck(
   request: HttpCheckRequest,
@@ -154,7 +171,9 @@ export async function runHttpCheck(
   let response: IncomingMessage | undefined;
 
   try {
-    let hop = await vetHop(new URL(request.url), null, withDeadline(resolve, deadline));
+    const { allowPrivate } = request;
+    const lookUp = withDeadline(resolve, deadline);
+    let hop = await vetHop(new URL(request.url), { allowPrivate, redirected: false }, lookUp);
     const first = hop;
     for (let redirects = 0; ; redirects++) {
       response = await ask(hop, route, deadline);
@@ -168,8 +187,8 @@ export async function runHttpCheck(
       if (next?.protocol !== "http:" && next?.protocol !== "https:") {
         throw new Refusal("Refused a redirect to an address that is not http or https");
       }
-      // Where the check may go is settled by where the monitor points, not by each hop.
-      hop = await vetHop(next, first.kind, withDeadline(resolve, deadline));
+      // Where the check may go is settled by the monitor, not by where each hop happens to be.
+      hop = await vetHop(next, { allowPrivate, redirected: true }, lookUp);
     }
 
     const latencyMs = Math.round(performance.now() - startedAt);

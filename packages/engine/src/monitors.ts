@@ -13,7 +13,7 @@ import {
 } from "./check";
 import { DNS_RECORD_TYPES, readDnsName, readExpectedValue } from "./dns";
 import { firstHeartbeatDue, newHeartbeatToken } from "./heartbeat";
-import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
+import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes, pointsAtPrivateAddress } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
 import { readPostgresConnection } from "./postgres";
@@ -62,6 +62,12 @@ export type HttpMonitorInput = CommonMonitorInput & {
   expectedText?: string;
   /** A certificate expiring within this many days is degraded. Zero never warns. */
   certExpiryDays?: number;
+  /**
+   * Whether the address is on a private network, so the check may go there.
+   * An address that says so by itself (`localhost`, `10.0.0.5`) needs no
+   * telling. Otherwise a check that ends up at a private address is refused.
+   */
+  allowPrivate?: boolean;
 };
 
 /** A TCP monitor: up while the port accepts connections. */
@@ -144,6 +150,8 @@ export type HttpMonitor = MonitorBase & {
   acceptedStatusCodes: string;
   expectedText: string | null;
   certExpiryDays: number;
+  /** Whether its checks may reach a private network. */
+  allowPrivate: boolean;
 };
 
 export type TcpMonitor = MonitorBase & { type: "tcp"; host: string; port: number };
@@ -237,7 +245,12 @@ function parseHttpTarget(input: HttpMonitorInput): ParsedTarget {
   return {
     target: url && {
       type: "http",
-      config: { url: url.href, acceptedStatusCodes, expectedText },
+      config: {
+        url: url.href,
+        acceptedStatusCodes,
+        expectedText,
+        allowPrivate: input.allowPrivate === true || pointsAtPrivateAddress(url.href),
+      },
     },
     defaultName: url?.host ?? "",
     certExpiryDays,
@@ -576,7 +589,13 @@ function toMonitor(row: MonitorRow): Monitor {
   const target = targetOf(row);
   switch (target.type) {
     case "http":
-      return { ...base, type: "http", ...target.config, certExpiryDays: row.certExpiryDays };
+      return {
+        ...base,
+        type: "http",
+        ...target.config,
+        allowPrivate: target.config.allowPrivate ?? pointsAtPrivateAddress(target.config.url),
+        certExpiryDays: row.certExpiryDays,
+      };
     case "tcp":
       return { ...base, type: "tcp", ...target.config };
     case "postgres":

@@ -44,6 +44,12 @@ export type HttpMonitorConfig = {
   acceptedStatusCodes: string;
   /** Text the response must contain, or null when any body will do. */
   expectedText: string | null;
+  /**
+   * Whether the check may reach a private network: this machine, or an
+   * address inside its owner's network. Monitors saved before this existed
+   * have none, and go by whether their URL is itself such an address.
+   */
+  allowPrivate?: boolean;
 };
 
 /** What a TCP monitor needs to know: where the port is. */

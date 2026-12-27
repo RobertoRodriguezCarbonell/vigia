@@ -58,24 +58,32 @@ describe("where an HTTP check may go", () => {
   const redirectingTo = (host: string, target: string) =>
     at(host, `/to?url=${encodeURIComponent(target)}`);
 
-  const check = (url: string, timeoutMs = 5000) =>
+  const resolve = async (hostname: string) => {
+    resolved.push(hostname);
+    const addresses = NAMES[hostname];
+    if (!addresses) throw Object.assign(new Error("not found"), { code: "ENOTFOUND" });
+    return addresses;
+  };
+  /** A check by a monitor of the internet, unless it is said to be one of a private network. */
+  const check = (url: string, allowPrivate = false) =>
     runHttpCheck(
-      { type: "http", url, timeoutMs, acceptedStatusCodes: "200-299", expectedText: null },
       {
-        resolve: async (hostname) => {
-          resolved.push(hostname);
-          const addresses = NAMES[hostname];
-          if (!addresses) throw Object.assign(new Error("not found"), { code: "ENOTFOUND" });
-          return addresses;
-        },
-        // Wherever the check decided to go, the connection lands on the local server.
-        route: () => "127.0.0.1",
+        type: "http",
+        url,
+        timeoutMs: 5000,
+        acceptedStatusCodes: "200-299",
+        expectedText: null,
+        allowPrivate,
       },
+      // Wherever the check decided to go, the connection lands on the local server.
+      { resolve, route: () => "127.0.0.1" },
     );
+  const inPrivateNetwork = true;
   const refusal = (message: string) => ({ status: "down", latencyMs: null, message });
+  const notSet = "this monitor is not set to check a private network";
 
-  describe("for a monitor that points at the internet", () => {
-    it("reaches it", async () => {
+  describe("for a monitor of the internet", () => {
+    it("reaches a public address", async () => {
       expect(await check(at("public.test"))).toMatchObject({ status: "up", message: "HTTP 200" });
       expect(reached).toEqual(["public.test /ok"]);
     });
@@ -91,25 +99,18 @@ describe("where an HTTP check may go", () => {
       const outcome = await check(redirectingTo("public.test", at("intranet.test", "/admin")));
 
       expect(outcome).toEqual(
-        refusal(
-          "Refused a redirect from a public address to a private address (intranet.test is 10.0.0.5)",
-        ),
+        refusal(`Refused a redirect to a private address (intranet.test is 10.0.0.5): ${notSet}`),
       );
       expect(reached).toEqual(["public.test /to"]);
     });
 
     it("does not follow a redirect to this machine", async () => {
-      for (const target of [
-        `http://127.0.0.1:${port}/ok`,
-        `http://[::1]:${port}/ok`,
-        at("local.test"),
-      ]) {
+      const targets = [`http://127.0.0.1:${port}/ok`, `http://[::1]:${port}/ok`, at("local.test")];
+      for (const target of targets) {
         const outcome = await check(redirectingTo("public.test", target));
 
         expect(outcome.status, target).toBe("down");
-        expect(outcome.message, target).toMatch(
-          /^Refused a redirect from a public address to a private address/,
-        );
+        expect(outcome.message, target).toMatch(/^Refused a redirect to a private address/);
       }
       expect(reached.filter((request) => request.endsWith("/ok"))).toEqual([]);
     });
@@ -118,10 +119,23 @@ describe("where an HTTP check may go", () => {
       const outcome = await check(redirectingTo("public.test", at("mixed.test")));
 
       expect(outcome).toEqual(
-        refusal(
-          "Refused a redirect from a public address to a private address (mixed.test is 10.0.0.5)",
-        ),
+        refusal(`Refused a redirect to a private address (mixed.test is 10.0.0.5): ${notSet}`),
       );
+    });
+
+    it("does not go to a private address its own name has come to stand for", async () => {
+      // The site's name server now answers with an address inside: nobody chose that.
+      expect(await check(at("intranet.test"))).toEqual(
+        refusal(`Refused: intranet.test resolves to a private address (10.0.0.5), and ${notSet}`),
+      );
+      expect(await check(at("mixed.test"))).toEqual(
+        refusal(`Refused: mixed.test resolves to a private address (10.0.0.5), and ${notSet}`),
+      );
+      expect(await check(at("local.test"))).toMatchObject({ status: "down", latencyMs: null });
+      expect(await check(`http://10.0.0.5:${port}/ok`)).toEqual(
+        refusal(`Refused: 10.0.0.5 is a private address, and ${notSet}`),
+      );
+      expect(reached).toEqual([]);
     });
   });
 
@@ -131,25 +145,33 @@ describe("where an HTTP check may go", () => {
         [`http://169.254.169.254:${port}/latest/meta-data/`, "169.254.169.254"],
         [`http://[fe80::1]:${port}/`, "fe80::1"],
         [`http://[::ffff:169.254.169.254]:${port}/`, "::ffff:a9fe:a9fe"],
+        [`http://[64:ff9b::a9fe:a9fe]:${port}/`, "64:ff9b::a9fe:a9fe"],
         [`http://100.100.100.200:${port}/`, "100.100.100.200"],
+        [`http://168.63.129.16:${port}/`, "168.63.129.16"],
         [at("metadata.test"), "metadata.test is 169.254.169.254"],
         [at("link-local-v6.test"), "link-local-v6.test is fe80::1"],
         [at("sneaky.test"), "sneaky.test is 169.254.169.254"],
       ] as const;
       for (const [url, where] of refused) {
-        expect(await check(url), url).toEqual(
-          refusal(`Refused: a link-local or cloud metadata address is not checked (${where})`),
-        );
+        for (const allowPrivate of [false, inPrivateNetwork]) {
+          expect(await check(url, allowPrivate), url).toEqual(
+            refusal(`Refused: a link-local or cloud metadata address is not checked (${where})`),
+          );
+        }
       }
       expect(reached).toEqual([]);
     });
 
-    it("are never followed to, from a public address or from a private one", async () => {
-      for (const from of ["public.test", "intranet.test"]) {
+    it("are never followed to, by a monitor of the internet or of a private network", async () => {
+      for (const [from, allowPrivate] of [
+        ["public.test", false],
+        ["intranet.test", inPrivateNetwork],
+      ] as const) {
         const literal = await check(
           redirectingTo(from, `http://169.254.169.254:${port}/latest/meta-data/`),
+          allowPrivate,
         );
-        const named = await check(redirectingTo(from, at("metadata.test")));
+        const named = await check(redirectingTo(from, at("metadata.test")), allowPrivate);
 
         expect(literal, from).toEqual(
           refusal("Refused a redirect to a link-local or cloud metadata address (169.254.169.254)"),
@@ -164,19 +186,27 @@ describe("where an HTTP check may go", () => {
     });
   });
 
-  describe("for a monitor that points at a private address on purpose", () => {
-    it("reaches it, by name or by address", async () => {
-      expect(await check(at("intranet.test"))).toMatchObject({ status: "up" });
-      expect(await check(at("local.test"))).toMatchObject({ status: "up" });
-      expect(await check(`http://127.0.0.1:${port}/ok`)).toMatchObject({ status: "up" });
-      expect(await check(`http://10.0.0.5:${port}/ok`)).toMatchObject({ status: "up" });
+  describe("for a monitor of a private network", () => {
+    it("reaches a private address, by name or by address", async () => {
+      expect(await check(at("intranet.test"), inPrivateNetwork)).toMatchObject({ status: "up" });
+      expect(await check(at("local.test"), inPrivateNetwork)).toMatchObject({ status: "up" });
+      expect(await check(`http://127.0.0.1:${port}/ok`, inPrivateNetwork)).toMatchObject({
+        status: "up",
+      });
+      expect(await check(`http://10.0.0.5:${port}/ok`, inPrivateNetwork)).toMatchObject({
+        status: "up",
+      });
     });
 
-    it("follows redirects within private addresses, and out to the internet", async () => {
-      const within = await check(redirectingTo("intranet.test", at("other-intranet.test")));
-      const out = await check(redirectingTo("intranet.test", at("public.test")));
+    it("follows redirects within private addresses, and out to the internet and back", async () => {
+      const within = await check(
+        redirectingTo("intranet.test", at("other-intranet.test")),
+        inPrivateNetwork,
+      );
+      const out = await check(redirectingTo("intranet.test", at("public.test")), inPrivateNetwork);
       const outAndBack = await check(
         redirectingTo("intranet.test", redirectingTo("public.test", at("intranet.test"))),
+        inPrivateNetwork,
       );
 
       expect(within).toMatchObject({ status: "up", message: "HTTP 200" });
@@ -202,9 +232,10 @@ describe("where an HTTP check may go", () => {
           timeoutMs: 5000,
           acceptedStatusCodes: "200-299",
           expectedText: null,
+          allowPrivate: false,
         },
         {
-          resolve: async () => (asked++ === 0 ? ["203.0.113.10"] : ["169.254.169.254"]),
+          resolve: async () => (asked++ === 0 ? ["203.0.113.10"] : ["10.0.0.5"]),
           route: (address) => {
             // Only what was judged may be connected to.
             if (address !== "203.0.113.10") throw new Error(`connected to ${address}`);
@@ -235,6 +266,7 @@ describe("where an HTTP check may go", () => {
           timeoutMs: 200,
           acceptedStatusCodes: "200-299",
           expectedText: null,
+          allowPrivate: false,
         },
         { resolve: () => new Promise(() => undefined) },
       );

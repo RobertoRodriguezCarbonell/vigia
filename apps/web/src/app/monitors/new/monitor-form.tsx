@@ -55,6 +55,8 @@ export function MonitorForm(props: {
   const [type, setType] = useState<MonitorType>(props.type ?? "http");
   // Kept here, not sent back by the server after an attempt: it holds a password.
   const [connectionString, setConnectionString] = useState("");
+  // Kept here as well: a tick box goes back to how it started when the form is reset.
+  const [allowPrivate, setAllowPrivate] = useState(props.values.allowPrivate === "on");
   // Kept here too, so it outlives the reset of the form after each attempt.
   const [recordType, setRecordType] = useState(props.values.recordType ?? "A");
   const { limits, channels } = props;
@@ -131,6 +133,31 @@ export function MonitorForm(props: {
       )}
 
       {http && field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })}
+      {http && (
+        <div className="flex flex-col gap-1.5">
+          <input type="hidden" name="allowPrivate" value={allowPrivate ? "on" : ""} />
+          {/* biome-ignore lint/a11y/useSemanticElements: a checkbox input forgets its state when the form is reset. */}
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={allowPrivate}
+            aria-describedby="allowPrivate-help"
+            onClick={() => setAllowPrivate(!allowPrivate)}
+            className="group flex items-center gap-3 rounded-md border border-line px-4 py-3 text-left outline-none focus-visible:border-ink aria-checked:border-ink"
+          >
+            <span
+              aria-hidden
+              className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-muted text-xs leading-none text-paper group-aria-checked:border-ink group-aria-checked:bg-ink"
+            >
+              {allowPrivate && "✓"}
+            </span>
+            <span className="font-medium">{t("fields.allowPrivate.label")}</span>
+          </button>
+          <p id="allowPrivate-help" className="text-sm text-muted">
+            {t("fields.allowPrivate.help")}
+          </p>
+        </div>
+      )}
       {type === "tcp" && (
         <div className="grid gap-6 sm:grid-cols-[2fr_1fr]">
           {field("host", { placeholder: "db.example.com", autoCapitalize: "none" })}
