@@ -26,7 +26,7 @@ export const ticks = pgTable(
   (table) => [index("ticks_ran_at_idx").on(table.ranAt)],
 );
 
-export type MonitorType = "http" | "tcp" | "postgres" | "redis" | "heartbeat";
+export type MonitorType = "http" | "tcp" | "postgres" | "redis" | "heartbeat" | "dns";
 
 /**
  * `pending` until the first check finishes. `degraded` answers, but slowly or
@@ -71,15 +71,31 @@ export type HeartbeatMonitorConfig = {
   graceSeconds: number;
 };
 
+export type DnsRecordType = "A" | "AAAA" | "CNAME" | "MX" | "TXT" | "NS";
+
+/** What a DNS monitor needs to know: which record to ask for, and what it should say. */
+export type DnsMonitorConfig = {
+  /** The name asked about, in lower case and without a dot at the end. */
+  hostname: string;
+  recordType: DnsRecordType;
+  /** Written the way answers are written, so the two can be compared. */
+  expectedValue: string;
+};
+
 export type MonitorConfig =
-  HttpMonitorConfig | TcpMonitorConfig | SealedMonitorConfig | HeartbeatMonitorConfig;
+  | HttpMonitorConfig
+  | TcpMonitorConfig
+  | SealedMonitorConfig
+  | HeartbeatMonitorConfig
+  | DnsMonitorConfig;
 
 /** A monitor's type with the settings that go with it. The two columns are only ever written together. */
 export type MonitorTarget =
   | { type: "http"; config: HttpMonitorConfig }
   | { type: "tcp"; config: TcpMonitorConfig }
   | { type: "postgres" | "redis"; config: SealedMonitorConfig }
-  | { type: "heartbeat"; config: HeartbeatMonitorConfig };
+  | { type: "heartbeat"; config: HeartbeatMonitorConfig }
+  | { type: "dns"; config: DnsMonitorConfig };
 
 export const monitors = pgTable(
   "monitors",

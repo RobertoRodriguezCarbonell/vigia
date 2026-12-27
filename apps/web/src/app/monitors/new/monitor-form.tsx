@@ -4,7 +4,7 @@ import type { MonitorField } from "@vigia/engine";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type InputHTMLAttributes, useActionState, useState } from "react";
-import { type MonitorFormState, type MonitorType, monitorTypes } from "./form-data";
+import { dnsRecordTypes, type MonitorFormState, type MonitorType, monitorTypes } from "./form-data";
 
 type Limits = {
   minIntervalSeconds: number;
@@ -55,6 +55,8 @@ export function MonitorForm(props: {
   const [type, setType] = useState<MonitorType>(props.type ?? "http");
   // Kept here, not sent back by the server after an attempt: it holds a password.
   const [connectionString, setConnectionString] = useState("");
+  // Kept here too, so it outlives the reset of the form after each attempt.
+  const [recordType, setRecordType] = useState(props.values.recordType ?? "A");
   const { limits, channels } = props;
   const http = type === "http";
   const database = type === "postgres" || type === "redis";
@@ -145,6 +147,45 @@ export function MonitorForm(props: {
           spellCheck: false,
           placeholder: props.type ? undefined : example,
         })}
+      {type === "dns" && (
+        <>
+          {field("hostname", { placeholder: "example.com", autoCapitalize: "none" })}
+          <div className="flex flex-col gap-1.5">
+            {/* Sent from here: a select, like a radio input, forgets its state when the form is reset. */}
+            <input type="hidden" name="recordType" value={recordType} />
+            <span id="recordType-label" className="text-sm font-medium">
+              {t("fields.recordType.label")}
+            </span>
+            <div
+              role="radiogroup"
+              aria-labelledby="recordType-label"
+              aria-describedby="recordType-help"
+              className="flex flex-wrap gap-2"
+            >
+              {dnsRecordTypes.map((option) => (
+                // biome-ignore lint/a11y/useSemanticElements: a radio input forgets its state when the form is reset.
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={recordType === option}
+                  onClick={() => setRecordType(option)}
+                  className="rounded-md border border-line px-3 py-1.5 font-mono text-sm outline-none focus-visible:border-ink aria-checked:border-ink aria-checked:bg-ink aria-checked:text-paper"
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+            <p
+              id="recordType-help"
+              className={`text-sm ${state.invalid.includes("recordType") ? "text-down" : "text-muted"}`}
+            >
+              {t(`fields.recordType.${state.invalid.includes("recordType") ? "error" : "help"}`)}
+            </p>
+          </div>
+          {field("expectedValue", { autoCapitalize: "none", spellCheck: false })}
+        </>
+      )}
       {field("name")}
       <div className="grid gap-6 sm:grid-cols-2">
         {field("intervalSeconds", { inputMode: "numeric" })}

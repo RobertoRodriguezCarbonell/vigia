@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import type { schema } from "@vigia/db";
 import { open } from "@vigia/notify";
+import { runDnsCheck } from "./dns";
 import { runHttpCheck } from "./http";
 import { runPostgresCheck } from "./postgres";
 import { runRedisCheck } from "./redis";
@@ -38,9 +39,18 @@ export type RedisCheckRequest = {
   timeoutMs: number;
 };
 
+export type DnsCheckRequest = {
+  type: "dns";
+  hostname: string;
+  recordType: schema.DnsRecordType;
+  /** Written the way answers are written. One record of that type having it is enough. */
+  expectedValue: string;
+  timeoutMs: number;
+};
+
 /** Everything a check needs to run, with no database in sight. */
 export type CheckRequest =
-  HttpCheckRequest | TcpCheckRequest | PostgresCheckRequest | RedisCheckRequest;
+  HttpCheckRequest | TcpCheckRequest | PostgresCheckRequest | RedisCheckRequest | DnsCheckRequest;
 
 export type CheckOutcome = {
   status: "up" | "down";
@@ -65,6 +75,8 @@ export const runCheck: CheckRunner = (request) => {
       return runPostgresCheck(request);
     case "redis":
       return runRedisCheck(request);
+    case "dns":
+      return runDnsCheck(request);
   }
 };
 
@@ -107,6 +119,8 @@ export function checkRequestFor(
       }
       return { type: target.type, url, timeoutMs };
     }
+    case "dns":
+      return { type: "dns", ...target.config, timeoutMs };
     case "heartbeat":
       throw new Error("A heartbeat monitor has nothing to go and check: it waits to be called");
   }
@@ -144,6 +158,9 @@ export function addressOf(monitor: MonitorColumns): string {
       const url = openConnection(target.config);
       return url !== null && URL.canParse(url) ? withoutSecrets(new URL(url)) : `${target.type}://`;
     }
+    case "dns":
+      // The way a DNS question is written as an address (RFC 4501).
+      return `dns:${target.config.hostname}?type=${target.config.recordType}`;
     case "heartbeat":
       // Its real address works as a password, and this line goes to the channels.
       return "heartbeat";

@@ -72,6 +72,10 @@
         "label": "Redis",
         "help": "Connects and sends PING."
       },
+      "dns": {
+        "label": "DNS record",
+        "help": "Asks for a DNS record and checks what it says."
+      },
       "heartbeat": {
         "label": "Heartbeat",
         "help": "Waits for a job or a backup to call an address when it finishes."
@@ -98,6 +102,21 @@
         "help": "Such as {example}. It is stored encrypted and never shown again.",
         "keep": "Leave it blank to keep the saved one, which is never shown. Type one to replace it.",
         "error": "Enter a connection string such as {example}."
+      },
+      "hostname": {
+        "label": "Domain",
+        "help": "The name to ask about, such as example.com.",
+        "error": "Enter a domain name such as example.com, without http:// or a path."
+      },
+      "recordType": {
+        "label": "Record type",
+        "help": "Which of the name's records to ask for.",
+        "error": "Choose one of the record types."
+      },
+      "expectedValue": {
+        "label": "Expected value",
+        "help": "What the record should say: an IP address for A and AAAA, a name for CNAME, NS and MX, the whole text for TXT. If the name has several records of that type, one of them having it is enough.",
+        "error": "Enter a value a record of that type can have: an IPv4 address for A, an IPv6 address for AAAA, a name for CNAME, NS and MX, a text for TXT."
       },
       "name": {
         "label": "Name",

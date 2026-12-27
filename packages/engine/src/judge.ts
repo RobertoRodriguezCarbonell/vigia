@@ -34,9 +34,25 @@ export async function runSafely(
   }
 }
 
+const MAX_MESSAGE_LENGTH = 500;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is being looked for.
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/**
+ * A message as it can be stored and shown. Part of it is whatever the other
+ * side said (a DNS record, a refusal), which can hold anything: a null byte
+ * cannot be stored at all, and other control characters do not belong on a
+ * screen or in a notification.
+ */
+export function printable(message: string): string {
+  const clean = message.replace(CONTROL_CHARACTERS, "\ufffd");
+  return clean.length > MAX_MESSAGE_LENGTH ? `${clean.slice(0, MAX_MESSAGE_LENGTH)}…` : clean;
+}
+
 /** Applies the monitor's thresholds: a service that answers slowly, or whose certificate is about to expire, is degraded. */
 export function judge(thresholds: Thresholds, outcome: CheckOutcome, now: Date): CheckVerdict {
-  const { status, latencyMs, message } = outcome;
+  const { status, latencyMs } = outcome;
+  const message = printable(outcome.message);
   if (status === "down") return { status, latencyMs, message };
 
   const warnings: string[] = [];

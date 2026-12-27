@@ -72,6 +72,10 @@
         "label": "Redis",
         "help": "Se conecta y envía PING."
       },
+      "dns": {
+        "label": "Registro DNS",
+        "help": "Pide un registro DNS y comprueba lo que dice."
+      },
       "heartbeat": {
         "label": "Heartbeat",
         "help": "Espera a que una tarea o una copia de seguridad llame a una dirección al terminar."
@@ -98,6 +102,21 @@
         "help": "Como {example}. Se guarda cifrada y no se vuelve a mostrar.",
         "keep": "Déjala en blanco para conservar la guardada, que nunca se muestra. Escribe una para sustituirla.",
         "error": "Escribe una cadena de conexión como {example}."
+      },
+      "hostname": {
+        "label": "Dominio",
+        "help": "El nombre por el que preguntar, como example.com.",
+        "error": "Escribe un nombre de dominio como example.com, sin http:// ni ruta."
+      },
+      "recordType": {
+        "label": "Tipo de registro",
+        "help": "Cuál de los registros de ese nombre pedir.",
+        "error": "Elige uno de los tipos de registro."
+      },
+      "expectedValue": {
+        "label": "Valor esperado",
+        "help": "Lo que debe decir el registro: una dirección IP para A y AAAA, un nombre para CNAME, NS y MX, el texto completo para TXT. Si el nombre tiene varios registros de ese tipo, basta con que uno lo tenga.",
+        "error": "Escribe un valor que pueda tener un registro de ese tipo: una dirección IPv4 para A, una IPv6 para AAAA, un nombre para CNAME, NS y MX, un texto para TXT."
       },
       "name": {
         "label": "Nombre",

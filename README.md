@@ -84,13 +84,14 @@ marks a monitor as down.
 
 ## What a monitor can check
 
-| Type           | It is up when                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Website or API | The address answers with an accepted status code, and the expected text if you ask for one |
-| TCP port       | The port accepts a connection                                                              |
-| Postgres       | The database lets Vigía in and answers `select 1`                                          |
-| Redis          | Redis answers `PING`, after signing in if there is a password                              |
-| Heartbeat      | A job or a backup of yours has called its address in time                                  |
+| Type           | It is up when                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| Website or API | The address answers with an accepted status code, and the expected text if you ask for one   |
+| TCP port       | The port accepts a connection                                                                |
+| Postgres       | The database lets Vigía in and answers `select 1`                                            |
+| Redis          | Redis answers `PING`, after signing in if there is a password                                |
+| DNS record     | The name has a record of that type (A, AAAA, CNAME, MX, TXT or NS) with the value you expect |
+| Heartbeat      | A job or a backup of yours has called its address in time                                    |
 
 A Postgres or Redis monitor takes a connection string, such as
 `postgres://user:password@host:5432/database` or `redis://:password@host:6379`
