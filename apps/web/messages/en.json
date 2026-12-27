@@ -19,7 +19,7 @@
     "databaseUnreachable": "The database cannot be reached",
     "databaseHelp": "Check that the database is running and that DATABASE_URL is set.",
     "engineNeverRan": "The engine has not run yet",
-    "engineHelp": "Start the worker so checks can run.",
+    "engineHelp": "Start the worker, or have a schedule call the tick endpoint, so checks can run. Settings shows how.",
     "engineLastRan": "Engine last ran {when}",
     "notifications": "Notifications",
     "availability": {
@@ -35,7 +35,15 @@
       "minutes": "{count, plural, =0 {Less than a minute} one {# minute} other {# minutes}}",
       "hours": "{count, plural, one {# hour} other {# hours}}",
       "days": "{count, plural, one {# day} other {# days}}"
-    }
+    },
+    "checkedEvery": "Checked every {interval}",
+    "checkedEverySlower": "Checked every {effective}, not every {configured} as set.",
+    "whySlower": "Why, and how to fix it"
+  },
+  "Interval": {
+    "seconds": "{count, plural, one {second} other {# seconds}}",
+    "minutes": "{count, plural, one {minute} other {# minutes}}",
+    "hours": "{count, plural, one {hour} other {# hours}}"
   },
   "NewMonitor": {
     "title": "Add a monitor",
@@ -120,6 +128,24 @@
       "label": "Keep check results for (days)",
       "help": "Older results are deleted. The daily figures behind availability are kept for good, so the 30 and 90 day figures do not depend on this.",
       "error": "Enter a whole number between {minRetentionDays} and {maxRetentionDays}."
+    },
+    "engine": {
+      "title": "Engine",
+      "intro": "The engine is what runs the checks. A monitor is only checked when the engine runs, so none is checked more often than that.",
+      "unreachable": "The engine status could not be read. Check that the database is running.",
+      "lastTick": "Last run",
+      "never": "It has not run yet",
+      "cadence": "Real cadence",
+      "cadenceValue": "Every {interval}",
+      "cadenceUnknown": "Not known yet: it takes two runs to measure.",
+      "endpoint": "Tick endpoint",
+      "endpointOn": "On. A request to /api/tick with VIGIA_TICK_SECRET as a bearer token runs the engine once.",
+      "endpointOff": "Off. Set VIGIA_TICK_SECRET to turn it on.",
+      "slower": "{count, plural, one {# monitor asks} other {# monitors ask}} to be checked more often than the engine runs. Until the engine runs more often, {count, plural, one {it is} other {they are}} checked every {interval}.",
+      "improveTitle": "To check more often",
+      "improveWorker": "With Docker, keep the worker running: it runs the engine every few seconds.",
+      "improveTrigger": "Without a worker, have something call the tick endpoint as often as you need. On Vercel the built-in schedule runs every 15 minutes on the Hobby plan and can run every minute on Pro; any outside cron service can fill the gaps.",
+      "improveCoexist": "Several triggers can run side by side. No check runs twice."
     },
     "save": "Save",
     "saving": "Saving…",

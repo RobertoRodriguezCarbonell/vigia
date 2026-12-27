@@ -19,7 +19,7 @@
     "databaseUnreachable": "No se puede acceder a la base de datos",
     "databaseHelp": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida.",
     "engineNeverRan": "El motor todavía no se ha ejecutado",
-    "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones.",
+    "engineHelp": "Arranca el worker, o haz que una tarea programada llame al endpoint de tick, para que se ejecuten las comprobaciones. En Ajustes se explica cómo.",
     "engineLastRan": "Última ejecución del motor {when}",
     "notifications": "Avisos",
     "availability": {
@@ -35,7 +35,15 @@
       "minutes": "{count, plural, =0 {Menos de un minuto} one {# minuto} other {# minutos}}",
       "hours": "{count, plural, one {# hora} other {# horas}}",
       "days": "{count, plural, one {# día} other {# días}}"
-    }
+    },
+    "checkedEvery": "Se comprueba cada {interval}",
+    "checkedEverySlower": "Se comprueba cada {effective}, no cada {configured} como está configurado.",
+    "whySlower": "Por qué y cómo arreglarlo"
+  },
+  "Interval": {
+    "seconds": "{count, plural, one {segundo} other {# segundos}}",
+    "minutes": "{count, plural, one {minuto} other {# minutos}}",
+    "hours": "{count, plural, one {hora} other {# horas}}"
   },
   "NewMonitor": {
     "title": "Añadir un monitor",
@@ -120,6 +128,24 @@
       "label": "Conservar los resultados de las comprobaciones (días)",
       "help": "Los resultados más antiguos se borran. Las cifras diarias con las que se calcula la disponibilidad se conservan siempre, así que las cifras a 30 y 90 días no dependen de esto.",
       "error": "Escribe un número entero entre {minRetentionDays} y {maxRetentionDays}."
+    },
+    "engine": {
+      "title": "Motor",
+      "intro": "El motor es lo que ejecuta las comprobaciones. Un monitor solo se comprueba cuando el motor se ejecuta, así que ninguno se comprueba más a menudo que eso.",
+      "unreachable": "No se pudo leer el estado del motor. Comprueba que la base de datos está en marcha.",
+      "lastTick": "Última ejecución",
+      "never": "Todavía no se ha ejecutado",
+      "cadence": "Cadencia real",
+      "cadenceValue": "Cada {interval}",
+      "cadenceUnknown": "Aún no se sabe: hacen falta dos ejecuciones para medirla.",
+      "endpoint": "Endpoint de tick",
+      "endpointOn": "Activo. Una petición a /api/tick con VIGIA_TICK_SECRET como token Bearer ejecuta el motor una vez.",
+      "endpointOff": "Desactivado. Define VIGIA_TICK_SECRET para activarlo.",
+      "slower": "{count, plural, one {# monitor pide} other {# monitores piden}} comprobarse más a menudo de lo que se ejecuta el motor. Hasta que el motor se ejecute más a menudo, {count, plural, one {se comprueba} other {se comprueban}} cada {interval}.",
+      "improveTitle": "Para comprobar más a menudo",
+      "improveWorker": "Con Docker, mantén el worker en marcha: ejecuta el motor cada pocos segundos.",
+      "improveTrigger": "Sin worker, haz que algo llame al endpoint de tick con la frecuencia que necesites. En Vercel la tarea programada incluida se ejecuta cada 15 minutos en el plan Hobby y puede hacerlo cada minuto en Pro; cualquier servicio de cron externo puede cubrir los huecos.",
+      "improveCoexist": "Pueden convivir varios disparadores. Ninguna comprobación se ejecuta dos veces."
     },
     "save": "Guardar",
     "saving": "Guardando…",

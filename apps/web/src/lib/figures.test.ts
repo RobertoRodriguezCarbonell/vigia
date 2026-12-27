@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { largestUnit, roundDownAvailability } from "./figures";
+import { intervalUnit, largestUnit, roundDownAvailability } from "./figures";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,5 +30,26 @@ describe("showing how long something has lasted", () => {
   it("is zero minutes for less than a minute, and for a clock that is behind", () => {
     expect(largestUnit(59_000)).toEqual({ unit: "minutes", count: 0 });
     expect(largestUnit(-5 * MINUTE)).toEqual({ unit: "minutes", count: 0 });
+  });
+});
+
+describe("showing how often something happens", () => {
+  it("uses the unit the interval is a whole number of", () => {
+    expect(intervalUnit(30)).toEqual({ unit: "seconds", count: 30 });
+    expect(intervalUnit(60)).toEqual({ unit: "minutes", count: 1 });
+    expect(intervalUnit(900)).toEqual({ unit: "minutes", count: 15 });
+    expect(intervalUnit(3600)).toEqual({ unit: "hours", count: 1 });
+    expect(intervalUnit(86_400)).toEqual({ unit: "hours", count: 24 });
+  });
+
+  it("keeps seconds for a short interval that is not whole minutes", () => {
+    expect(intervalUnit(5)).toEqual({ unit: "seconds", count: 5 });
+    expect(intervalUnit(90)).toEqual({ unit: "seconds", count: 90 });
+  });
+
+  it("rounds a measured interval to the nearest minute or hour", () => {
+    expect(intervalUnit(903)).toEqual({ unit: "minutes", count: 15 });
+    expect(intervalUnit(5400)).toEqual({ unit: "minutes", count: 90 });
+    expect(intervalUnit(7300)).toEqual({ unit: "hours", count: 2 });
   });
 });

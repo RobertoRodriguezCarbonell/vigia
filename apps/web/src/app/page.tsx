@@ -1,4 +1,5 @@
 import {
+  effectiveInterval,
   getEngineStatus,
   listMonitors,
   listUptime,
@@ -12,7 +13,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { largestUnit, roundDownAvailability } from "@/lib/figures";
+import { intervalUnit, largestUnit, roundDownAvailability } from "@/lib/figures";
 
 // Always rendered per request: it shows live status.
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ type Installation =
   | {
       database: "connected";
       lastTickAt: Date | null;
+      cadenceSeconds: number | null;
       monitors: Monitor[];
       uptime: Map<string, Uptime>;
       now: Date;
@@ -34,12 +36,12 @@ async function readInstallation(): Promise<Installation> {
   if (!db) return { database: "unreachable" };
   try {
     const now = new Date();
-    const [{ lastTickAt }, monitors, uptime] = await Promise.all([
+    const [{ lastTickAt, cadenceSeconds }, monitors, uptime] = await Promise.all([
       getEngineStatus(db),
       listMonitors(db),
       listUptime(db, { now }),
     ]);
-    return { database: "connected", lastTickAt, monitors, uptime, now };
+    return { database: "connected", lastTickAt, cadenceSeconds, monitors, uptime, now };
   } catch (error) {
     console.error("Could not read the installation status:", error);
     return { database: "unreachable" };
@@ -48,13 +50,18 @@ async function readInstallation(): Promise<Installation> {
 
 export default async function DashboardPage() {
   await requireAdmin();
-  const [t, format, installation] = await Promise.all([
+  const [t, tInterval, format, installation] = await Promise.all([
     getTranslations("Dashboard"),
+    getTranslations("Interval"),
     getFormatter(),
     readInstallation(),
   ]);
   const connected = installation.database === "connected";
   const lastTickAt = connected ? installation.lastTickAt : null;
+  const every = (seconds: number) => {
+    const { unit, count } = intervalUnit(seconds);
+    return tInterval(unit, { count });
+  };
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-6 py-8">
@@ -91,12 +98,32 @@ export default async function DashboardPage() {
               const outageFree =
                 uptime?.noOutageSince &&
                 largestUnit(installation.now.getTime() - uptime.noOutageSince.getTime());
+              const checked = effectiveInterval(
+                monitor.intervalSeconds,
+                installation.cadenceSeconds,
+              );
               return (
                 <li key={monitor.id} className="flex flex-col gap-3 py-4">
                   <div className="flex items-center justify-between gap-6">
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="truncate font-medium">{monitor.name}</span>
                       <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
+                      {monitor.status !== "paused" &&
+                        (checked.slower ? (
+                          <span className="text-sm text-degraded">
+                            {t("checkedEverySlower", {
+                              effective: every(checked.seconds),
+                              configured: every(monitor.intervalSeconds),
+                            })}{" "}
+                            <Link href="/settings#engine" className="underline">
+                              {t("whySlower")}
+                            </Link>
+                          </span>
+                        ) : (
+                          <span className="text-sm text-muted">
+                            {t("checkedEvery", { interval: every(checked.seconds) })}
+                          </span>
+                        ))}
                       <Link
                         href={`/monitors/${monitor.id}/channels`}
                         className="self-start text-sm text-muted underline transition-colors hover:text-ink"

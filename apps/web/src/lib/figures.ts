@@ -19,3 +19,18 @@ export function largestUnit(ms: number): Duration {
   if (ms >= HOUR_MS) return { unit: "hours", count: Math.floor(ms / HOUR_MS) };
   return { unit: "minutes", count: Math.max(0, Math.floor(ms / MINUTE_MS)) };
 }
+
+export type Interval = { unit: "seconds" | "minutes" | "hours"; count: number };
+
+/**
+ * An interval in the unit it reads best in. One somebody typed is a whole
+ * number of something and is shown exactly; a measured one is rounded to the
+ * nearest minute or hour, since nobody needs "every 903 seconds".
+ */
+export function intervalUnit(seconds: number): Interval {
+  if (seconds % 3600 === 0) return { unit: "hours", count: seconds / 3600 };
+  if (seconds % 60 === 0) return { unit: "minutes", count: seconds / 60 };
+  if (seconds < 120) return { unit: "seconds", count: seconds };
+  if (seconds < 7200) return { unit: "minutes", count: Math.round(seconds / 60) };
+  return { unit: "hours", count: Math.round(seconds / 3600) };
+}

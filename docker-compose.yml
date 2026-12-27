@@ -44,6 +44,8 @@ services:
       # Only while resetting a lost password from the browser.
       VIGIA_RESET_CODE: ${VIGIA_RESET_CODE:-}
       VIGIA_TRUSTED_PROXIES: ${VIGIA_TRUSTED_PROXIES:-}
+      # Only to let something outside run the checks through /api/tick.
+      VIGIA_TICK_SECRET: ${VIGIA_TICK_SECRET:-}
     ports:
       # Only reachable from this machine by default: the web app speaks plain
       # HTTP, so passwords would cross the network unencrypted. Put it behind an

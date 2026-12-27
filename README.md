@@ -46,6 +46,42 @@ Either way, every open session is closed.
   least 12 characters, redeploy, open `/reset` and type the code and the new
   password. Remove the variable afterwards.
 
+## How often monitors are checked
+
+Something has to run the engine: each run (a "tick") checks the monitors that
+are due. A monitor is only checked when the engine runs, so none is checked
+more often than that, whatever interval it asks for. Vigía measures how often
+the engine really runs. Each monitor on the dashboard shows the interval it is
+really checked at, with a warning when that is worse than configured, and
+**Settings** shows the last run and the real cadence.
+
+There are three ways to run the engine. They can be combined freely: no check
+ever runs twice, and nothing has to be configured for them to coexist.
+
+- **The worker (Docker).** `docker compose up` starts it. It runs a tick every
+  few seconds, so every monitor gets the interval it asks for.
+- **The schedule (Vercel).** `apps/web/vercel.json` declares a
+  [Vercel Schedule](https://vercel.com/docs/schedules) that runs a tick every
+  15 minutes, the most the Hobby plan allows. On Pro it can run every minute:
+  change `*/15 * * * *` to `* * * * *` in that file. The function it calls has
+  no public address and needs no secret.
+- **The tick endpoint (anything else).** Set `VIGIA_TICK_SECRET` and have any
+  scheduler call `/api/tick` as often as you need, for example a free outside
+  cron service to check every minute on Vercel Hobby:
+
+  ```sh
+  curl -H "Authorization: Bearer $VIGIA_TICK_SECRET" https://your-vigia.example/api/tick
+  ```
+
+  It answers with how many checks it ran, for example
+  `{"checked":3,"postponed":0}`. The request lasts as long as the checks do,
+  which is a while when a site is down and is being retried, so give the caller
+  a generous timeout.
+
+A tick started by the schedule or the endpoint has about four minutes for its
+checks. What does not fit waits for the next tick; running out of time never
+marks a monitor as down.
+
 ## Notifications
 
 Under **Notifications**, add a channel and choose the monitors it hears about;
