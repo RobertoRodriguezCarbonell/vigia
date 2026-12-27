@@ -186,6 +186,78 @@ describe("an HTTP monitor that signs in", () => {
       ]);
     });
 
+    it("keeps it when the address changes within the same site", async () => {
+      const id = await signedIn();
+
+      const result = await updateMonitor(
+        testDb.db,
+        id,
+        { url: "https://shop.example.com/another/page?x=1", username: "ana" },
+        { now: at("10:01:00") },
+      );
+
+      expect(result).toEqual({ ok: true });
+      expect(await requestsOfTick("10:01:05")).toMatchObject([
+        { basicAuth: { username: "ana", password: "s3cret-word" } },
+      ]);
+    });
+
+    it("does not send the saved password to another site: it asks for it again", async () => {
+      const id = await signedIn();
+      const elsewhere = [
+        "https://evil.example.net",
+        "https://shop.example.com:8443",
+        "http://shop.example.com",
+        "https://sub.shop.example.com",
+      ];
+
+      for (const url of elsewhere) {
+        const result = await updateMonitor(testDb.db, id, { url, username: "ana", password: "" });
+        expect(result, url).toEqual({ ok: false, invalid: ["password"] });
+      }
+
+      // Nothing changed: it is still the monitor it was, with its password.
+      expect(await read(id)).toMatchObject({ url: "https://shop.example.com/" });
+      expect(await requestsOfTick("10:00:05")).toMatchObject([
+        { url: "https://shop.example.com/", basicAuth: { password: "s3cret-word" } },
+      ]);
+    });
+
+    it("asks for the password again when the username changes", async () => {
+      const id = await signedIn();
+
+      const result = await updateMonitor(testDb.db, id, {
+        url: "https://shop.example.com",
+        username: "admin",
+        password: "",
+      });
+
+      expect(result).toEqual({ ok: false, invalid: ["password"] });
+      expect(await read(id)).toMatchObject({ username: "ana" });
+    });
+
+    it("can be pointed at another site with its password typed again, or with none", async () => {
+      const id = await signedIn();
+
+      const retyped = await updateMonitor(testDb.db, id, {
+        url: "https://other.example.net",
+        username: "ana",
+        password: "another-word",
+      });
+      const noLogin = await updateMonitor(
+        testDb.db,
+        id,
+        { url: "https://third.example.org", username: "" },
+        { now: at("10:01:00") },
+      );
+
+      expect(retyped).toEqual({ ok: true });
+      expect(noLogin).toEqual({ ok: true });
+      expect(await requestsOfTick("10:01:05")).toMatchObject([
+        { url: "https://third.example.org/", basicAuth: null },
+      ]);
+    });
+
     it("takes a new password when one is typed", async () => {
       const id = await signedIn();
 
@@ -235,6 +307,29 @@ describe("an HTTP monitor that signs in", () => {
     );
 
     expect(requests).toMatchObject([{ basicAuth: { username: "ana", password: "s3cret-word" } }]);
+  });
+
+  it("is not tried out against another site with the saved password", async () => {
+    const id = await create({
+      url: "https://shop.example.com",
+      username: "ana",
+      password: "s3cret-word",
+    });
+    const requests: CheckRequest[] = [];
+
+    const result = await testMonitor(
+      { url: "https://evil.example.net", username: "ana", password: "" },
+      {
+        runCheck: async (request) => {
+          requests.push(request);
+          return up;
+        },
+        saved: { db: testDb.db, monitorId: id },
+      },
+    );
+
+    expect(result).toEqual({ ok: false, invalid: ["password"] });
+    expect(requests).toEqual([]);
   });
 
   it("tells the channels where it is without the login", async () => {

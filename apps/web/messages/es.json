@@ -161,8 +161,8 @@
       "password": {
         "label": "Contraseña",
         "help": "Se guarda cifrada. No se vuelve a mostrar.",
-        "keep": "Déjala en blanco para conservar la guardada, que nunca se muestra. Escribe una para sustituirla.",
-        "error": "Usa una contraseña más corta, de hasta 500 caracteres."
+        "keep": "Déjala en blanco para conservar la guardada, que nunca se muestra. Escribe una para sustituirla. Si cambias el usuario, o la dirección a otro sitio, vuelve a escribirla.",
+        "error": "Escribe la contraseña, de hasta 500 caracteres. La guardada para otro sitio o para otro usuario no se usa."
       },
       "retries": {
         "label": "Reintentos",

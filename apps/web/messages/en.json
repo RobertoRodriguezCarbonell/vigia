@@ -161,8 +161,8 @@
       "password": {
         "label": "Password",
         "help": "Stored encrypted. It is not shown again.",
-        "keep": "Leave it blank to keep the saved one, which is never shown. Type one to replace it.",
-        "error": "Use a shorter password, up to 500 characters."
+        "keep": "Leave it blank to keep the saved one, which is never shown. Type one to replace it. If you change the username, or the address to another site, type it again.",
+        "error": "Type the password, up to 500 characters. The one saved for another site or another username is not used."
       },
       "retries": {
         "label": "Retries",

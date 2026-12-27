@@ -517,7 +517,7 @@ export async function updateMonitor(
   options: { now?: Date } = {},
 ): Promise<UpdateMonitorResult> {
   const now = options.now ?? new Date();
-  const parsed = parseMonitorInput(await withSavedSecrets(db, monitorId, input));
+  const parsed = await parseWithSaved(db, monitorId, input);
   if (!parsed.ok) return parsed;
   if (!isMonitorId(monitorId)) return { ok: false, notFound: true };
 
@@ -568,9 +568,9 @@ export async function testMonitor(
   } = {},
 ): Promise<TestMonitorResult> {
   const { saved } = options;
-  const parsed = parseMonitorInput(
-    saved ? await withSavedSecrets(saved.db, saved.monitorId, input) : input,
-  );
+  const parsed = saved
+    ? await parseWithSaved(saved.db, saved.monitorId, input)
+    : parseMonitorInput(input);
   if (!parsed.ok) return parsed;
 
   const outcome = await runSafely(options.runCheck ?? runCheck, () =>
@@ -584,35 +584,63 @@ export async function testMonitor(
  * changes a monitor sends it blank unless it is typed again. Blank, it is the
  * one the monitor has saved, as long as the monitor is still of that type and
  * it can be read.
+ *
+ * A saved password is only for the site and the user it was saved for. When
+ * the address now leads to another site, or the username is another, it is
+ * not reused: `retype` says the password has to be typed again, so it is
+ * neither sent elsewhere nor quietly lost.
  */
 async function withSavedSecrets(
   db: Database,
   monitorId: string,
   input: MonitorInput,
-): Promise<MonitorInput> {
+): Promise<{ input: MonitorInput; retype: boolean }> {
+  const asIs = { input, retype: false };
   const type = input.type ?? "http";
-  if (type === "tcp" || type === "dns" || type === "heartbeat") return input;
+  if (type === "tcp" || type === "dns" || type === "heartbeat") return asIs;
   const typed =
     input.type === "postgres" || input.type === "redis"
       ? input.connectionString?.trim()
       : // Only a monitor that still signs in has a password to keep.
         (input as HttpMonitorInput).password || !(input as HttpMonitorInput).username?.trim();
-  if (typed || !isMonitorId(monitorId)) return input;
+  if (typed || !isMonitorId(monitorId)) return asIs;
 
   const [row] = await db
     .select({ type: schema.monitors.type, config: schema.monitors.config })
     .from(schema.monitors)
     .where(eq(schema.monitors.id, monitorId));
   const target = row && targetOf(row);
-  if (!target || target.type !== type) return input;
+  if (!target || target.type !== type) return asIs;
   if (target.type === "http") {
     const password = savedPasswordOf(target.config);
-    return password === null ? input : { ...(input as HttpMonitorInput), password };
+    if (password === null) return asIs;
+    const before = parseHttpUrl(withoutLogin(target.config.url).url);
+    const now = parseHttpUrl((input as HttpMonitorInput).url.trim());
+    const savedUsername =
+      target.config.basicAuth?.username ?? withoutLogin(target.config.url).login?.username;
+    const sameUser = (input as HttpMonitorInput).username?.trim() === savedUsername;
+    // An address that cannot be read is refused on its own account.
+    const sameSite = !before || !now || before.origin === now.origin;
+    // The password is that user's, on that site: for another of either, it is asked for again.
+    if (!sameSite || !sameUser) return { input, retype: true };
+    return { input: { ...(input as HttpMonitorInput), password }, retype: false };
   }
   const connectionString = openConnection(target.config as schema.SealedMonitorConfig);
-  return connectionString === null
-    ? input
-    : { ...(input as DatabaseMonitorInput), connectionString };
+  if (connectionString === null) return asIs;
+  return { input: { ...(input as DatabaseMonitorInput), connectionString }, retype: false };
+}
+
+/** Checks what was sent, with what is saved filled in where it was left blank. */
+async function parseWithSaved(
+  db: Database,
+  monitorId: string,
+  input: MonitorInput,
+): Promise<ReturnType<typeof parseMonitorInput>> {
+  const saved = await withSavedSecrets(db, monitorId, input);
+  const parsed = parseMonitorInput(saved.input);
+  if (!saved.retype) return parsed;
+  const invalid: MonitorField[] = parsed.ok ? [] : parsed.invalid;
+  return { ok: false, invalid: inFormOrder([...invalid, "password"]) };
 }
 
 /** The password an HTTP monitor has saved, or null when it has none or it cannot be read. */

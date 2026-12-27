@@ -116,7 +116,9 @@ data.
 A website monitor can sign in with basic authentication: give it the username
 and the password in its settings. The password is stored encrypted, like a
 database's connection string, and is not shown again; editing the monitor
-starts with that field blank, and blank keeps it.
+starts with that field blank, and blank keeps it. If you change the username,
+or the address to another site, Vigía asks for the password again: the saved
+one is only for the site and the user it was saved for.
 
 A login typed in the address itself (`https://user:password@site`) is taken
 out of it and kept the same way, so the address on the dashboard and in the
