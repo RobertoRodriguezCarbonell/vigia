@@ -23,7 +23,9 @@ async function heartbeat(
     // A paused monitor is not an error of the job's: it did its part.
     return Response.json({ ok: true, paused: result === "paused" });
   } catch (error) {
-    console.error("Could not record the heartbeat:", error);
+    // Not the error as it is: it repeats the query and what was asked for, the token with it.
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : null;
+    console.error("Could not record the heartbeat:", cause?.message ?? "the database failed");
     return Response.json({ error: "The heartbeat could not be recorded." }, { status: 500 });
   }
 }
