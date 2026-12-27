@@ -1,37 +1,45 @@
 import { type Database, schema } from "@vigia/db";
 import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
-import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
 import { closeOpenIncident, openIncident } from "./incidents";
 import { runDueMaintenance } from "./maintenance";
 
+export * from "./cadence";
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
 export { type Incident, listIncidents } from "./incidents";
 export * from "./monitors";
 export * from "./settings";
 export * from "./uptime";
 
-/** What triggered a tick. Only the long-running worker exists so far. */
-export type TickSource = "worker";
+/**
+ * What triggered a tick: the long-running worker, the scheduled function of a
+ * serverless deployment, or a call to the tick endpoint from outside.
+ */
+export type TickSource = "worker" | "schedule" | "external";
 
 export type TickOptions = {
   source: TickSource;
+  /**
+   * How long the checks of this tick may take, for a caller that is cut off
+   * after a while. Left out, the tick takes as long as it needs.
+   */
+  budgetMs?: number;
   /** Injected so tests control time. */
   now?: Date;
   /** Injected so tests control the network. */
   runCheck?: CheckRunner;
   /** Injected so tests do not sleep between retries. */
   wait?: (ms: number) => Promise<void>;
+  /** Injected so tests control how much of the budget has been used. */
+  elapsedMs?: () => number;
 };
 
 export type TickSummary = {
-  /** How many checks this tick ran. */
+  /** How many checks this tick ran to the end. */
   checked: number;
-};
-
-export type EngineStatus = {
-  /** When the engine last ran, or null if it never has. */
-  lastTickAt: Date | null;
+  /** How many checks ran out of time before they could be retried, and were left for the next tick. */
+  postponed: number;
 };
 
 /** The most monitors one tick takes on; the rest wait for the next tick. */
@@ -59,47 +67,106 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * retried before the monitor counts as down, so an outage is confirmed within
  * a single tick. Now and then it also adds up the finished days and deletes
  * old results. Safe to run from several places at once.
+ *
+ * With a time budget, the tick only starts what it can finish: a monitor is
+ * taken when its timeout fits in the time left, and a failed check that cannot
+ * be retried in time is left undecided for the next tick. Running short never
+ * calls a monitor down.
  */
 export async function runTick(db: Database, options: TickOptions): Promise<TickSummary> {
   const now = options.now ?? new Date();
   const runCheck = options.runCheck ?? runHttpCheck;
   const wait = options.wait ?? sleep;
+  const startedAt = performance.now();
+  const elapsedMs = options.elapsedMs ?? (() => performance.now() - startedAt);
+  const { budgetMs } = options;
+  const timeLeftMs = () =>
+    budgetMs === undefined ? Number.POSITIVE_INFINITY : budgetMs - elapsedMs();
 
   await db.insert(schema.ticks).values({ source: options.source, ranAt: now });
 
-  const claimed = await claimDueMonitors(db, now);
-  await inParallel(claimed, CHECK_CONCURRENCY, async (monitor) => {
-    const outcome = await checkWithRetries(runCheck, wait, monitor);
-    await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
+  const summary: TickSummary = { checked: 0, postponed: 0 };
+  let taken = 0;
+  let exhausted = false;
+  // One claim at a time, so a tick with nothing due asks the database only once.
+  const takeNext = inTurns(async () => {
+    if (exhausted || taken >= MAX_CHECKS_PER_TICK) return null;
+    const monitor = await claimDueMonitor(db, now, timeLeftMs());
+    if (monitor) taken++;
+    else exhausted = true;
+    return monitor;
   });
+
+  const lanes = Array.from({ length: CHECK_CONCURRENCY }, async () => {
+    for (let monitor = await takeNext(); monitor; monitor = await takeNext()) {
+      const outcome = await checkWithRetries(runCheck, wait, timeLeftMs, monitor);
+      if (outcome) {
+        await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
+        summary.checked++;
+      } else {
+        await makeDueAgain(db, monitor.id, now);
+        summary.postponed++;
+      }
+    }
+  });
+  await Promise.all(lanes);
+
   // After the checks, so a change found by this tick is announced by this tick.
   await deliverDueNotifications(db, { now });
   // Last, so a cleanup that fails holds back neither checks nor notifications.
   await runDueMaintenance(db, now);
-  return { checked: claimed.length };
+  return summary;
 }
 
 /**
- * Takes the monitors that are due and, in the same statement, schedules their
- * next check. Overlapping ticks never get the same monitor: rows another tick
- * is claiming are locked and skipped, and once claimed they are no longer due.
+ * Takes the monitor that has been due the longest and, in the same statement,
+ * schedules its next check. Overlapping ticks never get the same monitor: a
+ * row another tick is claiming is locked and skipped, and once claimed it is
+ * no longer due. A monitor whose timeout does not fit in the time left is not
+ * taken: its check could not be waited for.
  */
-async function claimDueMonitors(db: Database, now: Date): Promise<ClaimedMonitor[]> {
+async function claimDueMonitor(
+  db: Database,
+  now: Date,
+  timeLeftMs: number,
+): Promise<ClaimedMonitor | null> {
+  const fits = Number.isFinite(timeLeftMs)
+    ? lte(schema.monitors.timeoutSeconds, Math.floor(timeLeftMs / 1000))
+    : undefined;
   const due = db
     .select({ id: schema.monitors.id })
     .from(schema.monitors)
-    .where(and(lte(schema.monitors.nextCheckAt, now), ne(schema.monitors.status, "paused")))
+    .where(and(lte(schema.monitors.nextCheckAt, now), ne(schema.monitors.status, "paused"), fits))
     .orderBy(asc(schema.monitors.nextCheckAt))
-    .limit(MAX_CHECKS_PER_TICK)
+    .limit(1)
     .for("update", { skipLocked: true });
 
-  return db
+  const [claimed] = await db
     .update(schema.monitors)
     .set({
       nextCheckAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => ${schema.monitors.intervalSeconds})`,
     })
     .where(inArray(schema.monitors.id, due))
     .returning();
+  return claimed ?? null;
+}
+
+/** Gives back a monitor whose check was not finished, so the next tick takes it first. */
+async function makeDueAgain(db: Database, monitorId: string, now: Date): Promise<void> {
+  await db
+    .update(schema.monitors)
+    .set({ nextCheckAt: now })
+    .where(eq(schema.monitors.id, monitorId));
+}
+
+/** Makes an async function run one call at a time, in the order the calls were made. */
+function inTurns<T>(work: () => Promise<T>): () => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return () => {
+    const turn = last.then(work);
+    last = turn.catch(() => undefined);
+    return turn;
+  };
 }
 
 /** A check that throws is a failed check, not a failed tick. */
@@ -118,14 +185,20 @@ async function runSafely(runCheck: CheckRunner, monitor: ClaimedMonitor): Promis
   }
 }
 
-/** Tries a failed check again, a few seconds apart, and settles on the first one that answers well. */
+/**
+ * Tries a failed check again, a few seconds apart, and settles on the first
+ * one that answers well. Null when a retry is due but the wait and the
+ * monitor's timeout no longer fit in the time left: the check is undecided.
+ */
 async function checkWithRetries(
   runCheck: CheckRunner,
   wait: (ms: number) => Promise<void>,
+  timeLeftMs: () => number,
   monitor: ClaimedMonitor,
-): Promise<CheckOutcome> {
+): Promise<CheckOutcome | null> {
   let outcome = await runSafely(runCheck, monitor);
   for (let retry = 0; retry < monitor.retries && outcome.status === "down"; retry++) {
+    if (timeLeftMs() < RETRY_DELAY_MS + monitor.timeoutSeconds * 1000) return null;
     await wait(RETRY_DELAY_MS);
     outcome = await runSafely(runCheck, monitor);
   }
@@ -231,27 +304,4 @@ async function storeVerdict(
       );
     }
   });
-}
-
-async function inParallel<T>(
-  items: T[],
-  limit: number,
-  work: (item: T) => Promise<void>,
-): Promise<void> {
-  const queue = [...items];
-  const lanes = Array.from({ length: Math.min(limit, queue.length) }, async () => {
-    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-      await work(item);
-    }
-  });
-  await Promise.all(lanes);
-}
-
-export async function getEngineStatus(db: Database): Promise<EngineStatus> {
-  const [last] = await db
-    .select({ ranAt: schema.ticks.ranAt })
-    .from(schema.ticks)
-    .orderBy(desc(schema.ticks.ranAt))
-    .limit(1);
-  return { lastTickAt: last?.ranAt ?? null };
 }

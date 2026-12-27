@@ -209,7 +209,7 @@ describe("checking monitors on a tick", () => {
     const tick = () =>
       runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
 
-    expect(await tick()).toEqual({ checked: 2 });
-    expect(await tick()).toEqual({ checked: 0 });
+    expect(await tick()).toEqual({ checked: 2, postponed: 0 });
+    expect(await tick()).toEqual({ checked: 0, postponed: 0 });
   });
 });

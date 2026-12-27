@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/tick/schedule/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "tick": {
+      "schedule": "*/15 * * * *",
+      "function": "api/tick/schedule"
+    }
+  }
+}
