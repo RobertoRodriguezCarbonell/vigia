@@ -46,6 +46,12 @@ function targetValues(monitor: Monitor): MonitorFormState["values"] {
     case "postgres":
     case "redis":
       return {};
+    case "dns":
+      return {
+        hostname: monitor.hostname,
+        recordType: monitor.recordType,
+        expectedValue: monitor.expectedValue,
+      };
     case "heartbeat":
       return { graceSeconds: String(monitor.graceSeconds) };
   }

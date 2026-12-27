@@ -17,11 +17,13 @@ export type {
   CheckOutcome,
   CheckRequest,
   CheckRunner,
+  DnsCheckRequest,
   HttpCheckRequest,
   PostgresCheckRequest,
   RedisCheckRequest,
   TcpCheckRequest,
 } from "./check";
+export { DNS_RECORD_TYPES } from "./dns";
 export { type HeartbeatResult, recordHeartbeat } from "./heartbeat";
 export * from "./history";
 export {

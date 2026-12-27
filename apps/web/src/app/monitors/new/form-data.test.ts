@@ -1,5 +1,6 @@
+import { DNS_RECORD_TYPES } from "@vigia/engine";
 import { describe, expect, it } from "vitest";
-import { readFormValues, readMonitorForm } from "./form-data";
+import { dnsRecordTypes, readFormValues, readMonitorForm } from "./form-data";
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -181,6 +182,40 @@ describe("reading the new monitor form", () => {
       );
 
       expect(input).toEqual({ type: "heartbeat", name: "Backup" });
+    });
+  });
+
+  describe("for a DNS monitor", () => {
+    it("reads the question and the expected value, with what every monitor has", () => {
+      const input = readMonitorForm(
+        form({
+          type: "dns",
+          hostname: " example.com ",
+          recordType: "MX",
+          expectedValue: "10 mail.example.com",
+          retries: "1",
+        }),
+      );
+
+      expect(input).toEqual({
+        type: "dns",
+        hostname: "example.com",
+        recordType: "MX",
+        expectedValue: "10 mail.example.com",
+        retries: 1,
+      });
+    });
+
+    it("keeps a missing domain or value, so they are reported as invalid", () => {
+      expect(readMonitorForm(form({ type: "dns" }))).toEqual({
+        type: "dns",
+        hostname: "",
+        expectedValue: "",
+      });
+    });
+
+    it("offers the record types the engine knows", () => {
+      expect(dnsRecordTypes).toEqual(DNS_RECORD_TYPES);
     });
   });
 

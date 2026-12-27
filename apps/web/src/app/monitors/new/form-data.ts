@@ -1,7 +1,10 @@
 import type { MonitorField, MonitorInput } from "@vigia/engine";
 
-export const monitorTypes = ["http", "tcp", "postgres", "redis", "heartbeat"] as const;
+export const monitorTypes = ["http", "tcp", "postgres", "redis", "dns", "heartbeat"] as const;
 export type MonitorType = (typeof monitorTypes)[number];
+
+/** The record types the form offers. The engine has the list too, and a test keeps them the same. */
+export const dnsRecordTypes = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"] as const;
 
 export const monitorFields = [
   "name",
@@ -9,6 +12,9 @@ export const monitorFields = [
   "host",
   "port",
   "connectionString",
+  "hostname",
+  "recordType",
+  "expectedValue",
   "intervalSeconds",
   "timeoutSeconds",
   "graceSeconds",
@@ -95,6 +101,13 @@ export function readMonitorForm(formData: FormData): MonitorInput {
       intervalSeconds: common.intervalSeconds,
       graceSeconds: number("graceSeconds"),
     };
+  } else if (type === "dns") {
+    input = {
+      type,
+      hostname: text("hostname") ?? "",
+      expectedValue: text("expectedValue") ?? "",
+    };
+    optional = { ...common, recordType: text("recordType") };
   } else if (type === "postgres" || type === "redis") {
     // Blank is left out: when changing a monitor, it means the saved one stays.
     input = { type };

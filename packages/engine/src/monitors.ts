@@ -11,6 +11,7 @@ import {
   runCheck,
   targetOf,
 } from "./check";
+import { DNS_RECORD_TYPES, readDnsName, readExpectedValue } from "./dns";
 import { firstHeartbeatDue, newHeartbeatToken } from "./heartbeat";
 import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
@@ -82,6 +83,16 @@ export type DatabaseMonitorInput = CommonMonitorInput & {
   connectionString?: string;
 };
 
+/** A DNS monitor: up while the name has a record of that type with the expected value. */
+export type DnsMonitorInput = CommonMonitorInput & {
+  type: "dns";
+  hostname: string;
+  /** Defaults to A. */
+  recordType?: string;
+  /** What the record should say: an address, a name or a text, depending on its type. */
+  expectedValue: string;
+};
+
 /**
  * A heartbeat monitor: up while something outside keeps calling its address.
  * `intervalSeconds` is how often that call is expected. It has no site to
@@ -95,7 +106,11 @@ export type HeartbeatMonitorInput = CommonMonitorInput & {
 };
 
 export type MonitorInput =
-  HttpMonitorInput | TcpMonitorInput | DatabaseMonitorInput | HeartbeatMonitorInput;
+  | HttpMonitorInput
+  | TcpMonitorInput
+  | DatabaseMonitorInput
+  | HeartbeatMonitorInput
+  | DnsMonitorInput;
 
 type FieldsOf<Input> = Input extends unknown ? Exclude<keyof Input, "type" | "channelIds"> : never;
 
@@ -144,7 +159,14 @@ export type HeartbeatMonitor = MonitorBase & {
   lastHeartbeatAt: Date | null;
 };
 
-export type Monitor = HttpMonitor | TcpMonitor | DatabaseMonitor | HeartbeatMonitor;
+export type DnsMonitor = MonitorBase & {
+  type: "dns";
+  hostname: string;
+  recordType: schema.DnsRecordType;
+  expectedValue: string;
+};
+
+export type Monitor = HttpMonitor | TcpMonitor | DatabaseMonitor | HeartbeatMonitor | DnsMonitor;
 
 export type Check = {
   status: schema.CheckStatus;
@@ -290,8 +312,29 @@ function parseHeartbeatTarget(input: HeartbeatMonitorInput): ParsedTarget {
   };
 }
 
+function parseDnsTarget(input: DnsMonitorInput): ParsedTarget {
+  const hostname = readDnsName(input.hostname);
+  const recordType = DNS_RECORD_TYPES.find((known) => known === (input.recordType ?? "A")) ?? null;
+  // What a value may be depends on the type, so without a type it cannot be judged.
+  const expectedValue = recordType && readExpectedValue(recordType, input.expectedValue);
+
+  const invalid: MonitorField[] = [];
+  if (hostname === null) invalid.push("hostname");
+  if (recordType === null) invalid.push("recordType");
+  if (recordType !== null && expectedValue === null) invalid.push("expectedValue");
+  const known = hostname !== null && recordType !== null && expectedValue !== null;
+  return {
+    target: known ? { type: "dns", config: { hostname, recordType, expectedValue } } : null,
+    defaultName: hostname ?? "",
+    certExpiryDays: monitorDefaults.certExpiryDays,
+    invalid,
+  };
+}
+
 function parseTarget(input: MonitorInput): ParsedTarget {
   switch (input.type) {
+    case "dns":
+      return parseDnsTarget(input);
     case "heartbeat":
       return parseHeartbeatTarget(input);
     case "tcp":
@@ -354,6 +397,9 @@ const FIELD_ORDER: MonitorField[] = [
   "host",
   "port",
   "connectionString",
+  "hostname",
+  "recordType",
+  "expectedValue",
   "name",
   "intervalSeconds",
   "timeoutSeconds",
@@ -536,6 +582,8 @@ function toMonitor(row: MonitorRow): Monitor {
     case "postgres":
     case "redis":
       return { ...base, type: target.type };
+    case "dns":
+      return { ...base, type: "dns", ...target.config };
     case "heartbeat":
       return {
         ...base,
