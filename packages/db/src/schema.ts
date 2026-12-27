@@ -45,6 +45,12 @@ export type HttpMonitorConfig = {
   /** Text the response must contain, or null when any body will do. */
   expectedText: string | null;
   /**
+   * The login the check sends as basic authentication, when the address asks
+   * for one. The password is sealed like every stored credential. The address
+   * itself never holds a login: one typed there is moved here.
+   */
+  basicAuth?: { username: string /** Sealed. */; password: string };
+  /**
    * Whether its owner said the address is inside a private network, so the
    * check may go there. Only what was said: an address that is itself a
    * private one (`localhost`, `10.0.0.5`) is allowed without it, for as long

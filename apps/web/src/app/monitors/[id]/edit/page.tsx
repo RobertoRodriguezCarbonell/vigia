@@ -38,6 +38,8 @@ function targetValues(monitor: Monitor): MonitorFormState["values"] {
       return {
         url: monitor.url,
         allowPrivate: monitor.allowPrivate ? "on" : "",
+        // The password is never sent back: its field starts blank, and blank keeps it.
+        username: monitor.username ?? "",
         acceptedStatusCodes: monitor.acceptedStatusCodes,
         expectedText: monitor.expectedText ?? "",
         certExpiryDays: String(monitor.certExpiryDays),

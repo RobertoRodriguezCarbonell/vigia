@@ -231,6 +231,42 @@ describe("reading the new monitor form", () => {
     expect(elsewhere).toEqual({ type: "tcp", host: "db.example.com", port: 5432 });
   });
 
+  describe("for a monitor that signs in", () => {
+    it("reads the username trimmed and the password as it was typed", () => {
+      const input = readMonitorForm(
+        form({ url: "https://example.com", username: " ana ", password: " s3cret word " }),
+      );
+
+      expect(input).toEqual({
+        url: "https://example.com",
+        username: "ana",
+        password: " s3cret word ",
+      });
+    });
+
+    it("leaves a blank password out, so the saved one can stay", () => {
+      const input = readMonitorForm(
+        form({ url: "https://example.com", username: "ana", password: "" }),
+      );
+
+      expect(input).toEqual({ url: "https://example.com", username: "ana" });
+    });
+
+    it("does not hand the password back to be shown again", () => {
+      const data = form({ url: "https://example.com", username: "ana", password: "s3cret-word" });
+
+      expect(readFormValues(data)).toEqual({ url: "https://example.com", username: "ana" });
+    });
+
+    it("has no login to read for the other types", () => {
+      const input = readMonitorForm(
+        form({ type: "tcp", host: "db.example.com", port: "5432", username: "ana", password: "x" }),
+      );
+
+      expect(input).toEqual({ type: "tcp", host: "db.example.com", port: 5432 });
+    });
+  });
+
   it("reads a type it does not know as HTTP", () => {
     expect(readMonitorForm(form({ type: "smoke-signals", url: "https://example.com" }))).toEqual({
       url: "https://example.com",

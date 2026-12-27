@@ -153,6 +153,17 @@
         "help": "Opcional. La web cuenta como caída si la respuesta no contiene este texto.",
         "error": "Usa un texto más corto, de hasta 1000 caracteres."
       },
+      "username": {
+        "label": "Usuario",
+        "help": "Opcional. Solo si la dirección pide usuario y contraseña (autenticación básica).",
+        "error": "Escribe el usuario, sin dos puntos. Una contraseña necesita uno."
+      },
+      "password": {
+        "label": "Contraseña",
+        "help": "Se guarda cifrada. No se vuelve a mostrar.",
+        "keep": "Déjala en blanco para conservar la guardada, que nunca se muestra. Escribe una para sustituirla.",
+        "error": "Usa una contraseña más corta, de hasta 500 caracteres."
+      },
       "retries": {
         "label": "Reintentos",
         "help": "Cuántas veces más se repite una comprobación fallida, con unos segundos de espera, antes de dar la web por caída.",

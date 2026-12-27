@@ -111,6 +111,19 @@ down saying their connection string cannot be read: edit them and type it
 again. Give Vigía a user that can only connect; it needs no access to your
 data.
 
+### A website behind a username and password
+
+A website monitor can sign in with basic authentication: give it the username
+and the password in its settings. The password is stored encrypted, like a
+database's connection string, and is not shown again; editing the monitor
+starts with that field blank, and blank keeps it.
+
+A login typed in the address itself (`https://user:password@site`) is taken
+out of it and kept the same way, so the address on the dashboard and in the
+notifications never has one. The login is sent only to the site the monitor
+points at: if that site redirects the check somewhere else, the password does
+not go along.
+
 ### Where a website check may go
 
 You can point a monitor at your own network on purpose. A monitor's checks

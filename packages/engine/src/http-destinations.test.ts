@@ -74,6 +74,7 @@ describe("where an HTTP check may go", () => {
         acceptedStatusCodes: "200-299",
         expectedText: null,
         allowPrivate,
+        basicAuth: null,
       },
       // Wherever the check decided to go, the connection lands on the local server.
       { resolve, route: () => "127.0.0.1" },
@@ -233,6 +234,7 @@ describe("where an HTTP check may go", () => {
           acceptedStatusCodes: "200-299",
           expectedText: null,
           allowPrivate: false,
+          basicAuth: null,
         },
         {
           resolve: async () => (asked++ === 0 ? ["203.0.113.10"] : ["10.0.0.5"]),
@@ -267,6 +269,7 @@ describe("where an HTTP check may go", () => {
           acceptedStatusCodes: "200-299",
           expectedText: null,
           allowPrivate: false,
+          basicAuth: null,
         },
         { resolve: () => new Promise(() => undefined) },
       );
