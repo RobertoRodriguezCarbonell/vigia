@@ -15,6 +15,7 @@ type Limits = {
   minSlowThresholdMs: number;
   maxSlowThresholdMs: number;
   maxCertExpiryDays: number;
+  maxGraceSeconds: number;
 };
 
 type FormAction = (previous: MonitorFormState, formData: FormData) => Promise<MonitorFormState>;
@@ -57,23 +58,29 @@ export function MonitorForm(props: {
   const { limits, channels } = props;
   const http = type === "http";
   const database = type === "postgres" || type === "redis";
+  const heartbeat = type === "heartbeat";
   // What is checked is a service, not a site: where the words differ, it has its own.
   const service = !http;
   const example = database ? connectionExamples[type] : "";
 
   const field = (name: MonitorField, input: InputHTMLAttributes<HTMLInputElement> = {}) => {
     const invalid = state.invalid.includes(name);
+    // A heartbeat monitor's name and interval mean something else, and say so.
+    const texts =
+      heartbeat && (name === "name" || name === "intervalSeconds")
+        ? (`heartbeat.fields.${name}` as const)
+        : (`fields.${name}` as const);
     const help =
       name === "connectionString" && props.type
         ? ("fields.connectionString.keep" as const)
-        : service && hasServiceHelp(name)
+        : service && !heartbeat && hasServiceHelp(name)
           ? (`service.fields.${name}.help` as const)
-          : (`fields.${name}.help` as const);
+          : (`${texts}.help` as const);
     const values = { ...limits, example };
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={name} className="text-sm font-medium">
-          {t(`fields.${name}.label`)}
+          {t(`${texts}.label`)}
         </label>
         <input
           id={name}
@@ -86,7 +93,7 @@ export function MonitorForm(props: {
           {...input}
         />
         <p id={`${name}-help`} className={`text-sm ${invalid ? "text-down" : "text-muted"}`}>
-          {invalid ? t(`fields.${name}.error`, values) : t(help, values)}
+          {invalid ? t(`${texts}.error`, values) : t(help, values)}
         </p>
       </div>
     );
@@ -141,12 +148,17 @@ export function MonitorForm(props: {
       {field("name")}
       <div className="grid gap-6 sm:grid-cols-2">
         {field("intervalSeconds", { inputMode: "numeric" })}
-        {field("timeoutSeconds", { inputMode: "numeric" })}
+        {/* It waits to be called: what it has is how late the call may be, not a timeout. */}
+        {heartbeat
+          ? field("graceSeconds", { inputMode: "numeric" })
+          : field("timeoutSeconds", { inputMode: "numeric" })}
       </div>
       {http && field("acceptedStatusCodes")}
       {http && field("expectedText")}
-      {field("retries", { inputMode: "numeric" })}
-      {http ? (
+      {!heartbeat && field("retries", { inputMode: "numeric" })}
+      {heartbeat ? (
+        !props.type && <p className="text-sm text-muted">{t("heartbeat.afterSaving")}</p>
+      ) : http ? (
         <div className="grid gap-6 sm:grid-cols-2">
           {field("slowThresholdMs", { inputMode: "numeric" })}
           {field("certExpiryDays", { inputMode: "numeric" })}
@@ -233,16 +245,19 @@ export function MonitorForm(props: {
         >
           {pending && intent === "save" ? props.submittingLabel : props.submitLabel}
         </button>
-        <button
-          type="submit"
-          name="intent"
-          value="test"
-          onClick={() => setIntent("test")}
-          disabled={pending}
-          className="rounded-md border border-line px-4 py-2 font-medium disabled:opacity-60"
-        >
-          {pending && intent === "test" ? t("test.running") : t("test.run")}
-        </button>
+        {/* Nothing to try out for a monitor that waits to be called. */}
+        {!heartbeat && (
+          <button
+            type="submit"
+            name="intent"
+            value="test"
+            onClick={() => setIntent("test")}
+            disabled={pending}
+            className="rounded-md border border-line px-4 py-2 font-medium disabled:opacity-60"
+          >
+            {pending && intent === "test" ? t("test.running") : t("test.run")}
+          </button>
+        )}
         <Link href={props.cancelHref} className="text-muted hover:text-ink">
           {t("cancel")}
         </Link>

@@ -47,6 +47,7 @@ export default async function NewMonitorPage() {
           values={{
             intervalSeconds: String(monitorDefaults.intervalSeconds),
             timeoutSeconds: String(monitorDefaults.timeoutSeconds),
+            graceSeconds: String(monitorDefaults.graceSeconds),
             acceptedStatusCodes: monitorDefaults.acceptedStatusCodes,
             retries: String(monitorDefaults.retries),
             certExpiryDays: String(monitorDefaults.certExpiryDays),

@@ -1,6 +1,6 @@
 import type { MonitorField, MonitorInput } from "@vigia/engine";
 
-export const monitorTypes = ["http", "tcp", "postgres", "redis"] as const;
+export const monitorTypes = ["http", "tcp", "postgres", "redis", "heartbeat"] as const;
 export type MonitorType = (typeof monitorTypes)[number];
 
 export const monitorFields = [
@@ -11,6 +11,7 @@ export const monitorFields = [
   "connectionString",
   "intervalSeconds",
   "timeoutSeconds",
+  "graceSeconds",
   "acceptedStatusCodes",
   "expectedText",
   "retries",
@@ -86,7 +87,15 @@ export function readMonitorForm(formData: FormData): MonitorInput {
   const type = readType(formData);
   let input: MonitorInput;
   let optional: Record<string, string | number | undefined>;
-  if (type === "postgres" || type === "redis") {
+  if (type === "heartbeat") {
+    // It waits to be called: there is no timeout, retry or slow answer to read.
+    input = { type };
+    optional = {
+      name: common.name,
+      intervalSeconds: common.intervalSeconds,
+      graceSeconds: number("graceSeconds"),
+    };
+  } else if (type === "postgres" || type === "redis") {
     // Blank is left out: when changing a monitor, it means the saved one stays.
     input = { type };
     optional = { ...common, connectionString: text("connectionString") };

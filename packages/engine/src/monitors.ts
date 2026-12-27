@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { type Database, schema } from "@vigia/db";
 import { attachChannels, seal } from "@vigia/notify";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   addressOf,
   type CheckRunner,
@@ -11,6 +11,7 @@ import {
   runCheck,
   targetOf,
 } from "./check";
+import { firstHeartbeatDue, newHeartbeatToken } from "./heartbeat";
 import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
@@ -27,6 +28,7 @@ export const MIN_SLOW_THRESHOLD_MS = 1;
 export const MAX_SLOW_THRESHOLD_MS = MAX_TIMEOUT_SECONDS * 1000;
 export const MAX_CERT_EXPIRY_DAYS = 365;
 export const MAX_PORT = 65535;
+export const MAX_GRACE_SECONDS = 24 * 60 * 60;
 
 export const monitorDefaults = {
   intervalSeconds: 60,
@@ -34,6 +36,7 @@ export const monitorDefaults = {
   retries: 2,
   certExpiryDays: 14,
   acceptedStatusCodes: DEFAULT_ACCEPTED_STATUS_CODES,
+  graceSeconds: 60,
 } as const;
 
 /** What the user can fill in whatever the monitor checks. All of it has defaults. */
@@ -79,7 +82,20 @@ export type DatabaseMonitorInput = CommonMonitorInput & {
   connectionString?: string;
 };
 
-export type MonitorInput = HttpMonitorInput | TcpMonitorInput | DatabaseMonitorInput;
+/**
+ * A heartbeat monitor: up while something outside keeps calling its address.
+ * `intervalSeconds` is how often that call is expected. It has no site to
+ * name it after, so the name is required; and there is nothing to time out,
+ * retry or find slow, so those settings are not read.
+ */
+export type HeartbeatMonitorInput = CommonMonitorInput & {
+  type: "heartbeat";
+  /** How late a call may be before the monitor counts as down. */
+  graceSeconds?: number;
+};
+
+export type MonitorInput =
+  HttpMonitorInput | TcpMonitorInput | DatabaseMonitorInput | HeartbeatMonitorInput;
 
 type FieldsOf<Input> = Input extends unknown ? Exclude<keyof Input, "type" | "channelIds"> : never;
 
@@ -120,7 +136,15 @@ export type TcpMonitor = MonitorBase & { type: "tcp"; host: string; port: number
 /** Its connection string is never handed out: `address` is all there is to show. */
 export type DatabaseMonitor = MonitorBase & { type: "postgres" | "redis" };
 
-export type Monitor = HttpMonitor | TcpMonitor | DatabaseMonitor;
+export type HeartbeatMonitor = MonitorBase & {
+  type: "heartbeat";
+  /** The last part of the address to call. Whoever has it can say the job ran. */
+  token: string;
+  graceSeconds: number;
+  lastHeartbeatAt: Date | null;
+};
+
+export type Monitor = HttpMonitor | TcpMonitor | DatabaseMonitor | HeartbeatMonitor;
 
 export type Check = {
   status: schema.CheckStatus;
@@ -252,8 +276,24 @@ function parseDatabaseTarget(input: DatabaseMonitorInput): ParsedTarget {
   };
 }
 
+function parseHeartbeatTarget(input: HeartbeatMonitorInput): ParsedTarget {
+  const graceSeconds = input.graceSeconds ?? monitorDefaults.graceSeconds;
+
+  const invalid: MonitorField[] = [];
+  if (!input.name?.trim()) invalid.push("name");
+  if (!isWholeNumberBetween(graceSeconds, 0, MAX_GRACE_SECONDS)) invalid.push("graceSeconds");
+  return {
+    target: { type: "heartbeat", config: { graceSeconds } },
+    defaultName: "",
+    certExpiryDays: monitorDefaults.certExpiryDays,
+    invalid,
+  };
+}
+
 function parseTarget(input: MonitorInput): ParsedTarget {
   switch (input.type) {
+    case "heartbeat":
+      return parseHeartbeatTarget(input);
     case "tcp":
       return parseTcpTarget(input);
     case "postgres":
@@ -271,9 +311,13 @@ function parseMonitorInput(
   const { target, defaultName, certExpiryDays, invalid } = parseTarget(input);
   const name = input.name?.trim() || defaultName;
   const intervalSeconds = input.intervalSeconds ?? monitorDefaults.intervalSeconds;
-  const timeoutSeconds = input.timeoutSeconds ?? monitorDefaults.timeoutSeconds;
-  const retries = input.retries ?? monitorDefaults.retries;
-  const slowThresholdMs = input.slowThresholdMs ?? null;
+  // A heartbeat monitor waits to be called: nothing times out, is retried or is slow.
+  const waits = input.type === "heartbeat";
+  const timeoutSeconds = waits
+    ? monitorDefaults.timeoutSeconds
+    : (input.timeoutSeconds ?? monitorDefaults.timeoutSeconds);
+  const retries = waits ? 0 : (input.retries ?? monitorDefaults.retries);
+  const slowThresholdMs = waits ? null : (input.slowThresholdMs ?? null);
 
   if (name.length > MAX_NAME_LENGTH) invalid.push("name");
   if (!isWholeNumberBetween(intervalSeconds, MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS)) {
@@ -313,6 +357,7 @@ const FIELD_ORDER: MonitorField[] = [
   "name",
   "intervalSeconds",
   "timeoutSeconds",
+  "graceSeconds",
   "acceptedStatusCodes",
   "expectedText",
   "retries",
@@ -323,6 +368,14 @@ const FIELD_ORDER: MonitorField[] = [
 /** The refused fields in the order a form shows them, whatever order they were checked in. */
 const inFormOrder = (fields: MonitorField[]) =>
   FIELD_ORDER.filter((field) => fields.includes(field));
+
+/**
+ * When a monitor that starts being watched now is next looked at. A heartbeat
+ * monitor gets its whole period and grace time before a call is missed; the
+ * others are due for a check straight away.
+ */
+const firstLook = (monitor: ParsedMonitor, now: Date) =>
+  monitor.type === "heartbeat" ? firstHeartbeatDue(monitor, now) : now;
 
 /** Creates a monitor, due for its first check straight away. */
 export async function createMonitor(
@@ -338,7 +391,12 @@ export async function createMonitor(
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(schema.monitors)
-      .values({ ...parsed.monitor, nextCheckAt: now, createdAt: now })
+      .values({
+        ...parsed.monitor,
+        nextCheckAt: firstLook(parsed.monitor, now),
+        heartbeatToken: parsed.monitor.type === "heartbeat" ? newHeartbeatToken() : null,
+        createdAt: now,
+      })
       .returning({ id: schema.monitors.id });
     const id = (created as { id: string }).id;
     await attachChannels(tx, id, input.channelIds ?? []);
@@ -367,7 +425,14 @@ export async function updateMonitor(
 
   const updated = await db
     .update(schema.monitors)
-    .set({ ...parsed.monitor, nextCheckAt: now })
+    .set({
+      ...parsed.monitor,
+      nextCheckAt: firstLook(parsed.monitor, now),
+      // Kept when the monitor already has one: the job that calls it should not have to change.
+      ...(parsed.monitor.type === "heartbeat" && {
+        heartbeatToken: sql`coalesce(${schema.monitors.heartbeatToken}, ${newHeartbeatToken()})`,
+      }),
+    })
     .where(eq(schema.monitors.id, monitorId))
     .returning({ id: schema.monitors.id });
   return updated.length > 0 ? { ok: true } : { ok: false, notFound: true };
@@ -471,6 +536,14 @@ function toMonitor(row: MonitorRow): Monitor {
     case "postgres":
     case "redis":
       return { ...base, type: target.type };
+    case "heartbeat":
+      return {
+        ...base,
+        type: "heartbeat",
+        token: row.heartbeatToken ?? "",
+        graceSeconds: target.config.graceSeconds,
+        lastHeartbeatAt: row.lastHeartbeatAt,
+      };
   }
 }
 
@@ -523,7 +596,11 @@ export async function pauseMonitor(
   });
 }
 
-/** Puts a paused monitor back to work: pending, and due for a check straight away. */
+/**
+ * Puts a paused monitor back to work: pending, and due for a check straight
+ * away. A heartbeat monitor gets its whole period and grace time again: no
+ * call was expected while it was paused.
+ */
 export async function resumeMonitor(
   db: Database,
   monitorId: string,
@@ -532,6 +609,12 @@ export async function resumeMonitor(
   const now = options.now ?? new Date();
   await db
     .update(schema.monitors)
-    .set({ status: "pending", nextCheckAt: now })
+    .set({
+      status: "pending",
+      nextCheckAt: sql`${now.toISOString()}::timestamptz + case
+        when ${schema.monitors.type} = 'heartbeat' then make_interval(secs =>
+          ${schema.monitors.intervalSeconds} + (${schema.monitors.config}->>'graceSeconds')::int)
+        else interval '0' end`,
+    })
     .where(and(eq(schema.monitors.id, monitorId), eq(schema.monitors.status, "paused")));
 }

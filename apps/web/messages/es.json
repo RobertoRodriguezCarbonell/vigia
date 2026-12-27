@@ -8,6 +8,7 @@
     "addMonitor": "Añadir monitor",
     "empty": "Todavía no hay monitores. Añade el primero para empezar a vigilar una web.",
     "firstCheckSoon": "Primera comprobación en unos segundos",
+    "firstCallPending": "Esperando la primera llamada",
     "latency": "{ms} ms",
     "status": {
       "pending": "Pendiente",
@@ -38,6 +39,7 @@
     },
     "checkedEvery": "Se comprueba cada {interval}",
     "checkedEverySlower": "Se comprueba cada {effective}, no cada {configured} como está configurado.",
+    "expectedEvery": "Espera una llamada cada {interval}",
     "whySlower": "Por qué y cómo arreglarlo"
   },
   "Interval": {
@@ -69,6 +71,10 @@
       "redis": {
         "label": "Redis",
         "help": "Se conecta y envía PING."
+      },
+      "heartbeat": {
+        "label": "Heartbeat",
+        "help": "Espera a que una tarea o una copia de seguridad llame a una dirección al terminar."
       }
     },
     "fields": {
@@ -107,6 +113,11 @@
         "label": "Rendirse a los (segundos)",
         "help": "Cuánto esperar una respuesta antes de darlo por caído.",
         "error": "Escribe un número entero entre {minTimeoutSeconds} y {maxTimeoutSeconds}."
+      },
+      "graceSeconds": {
+        "label": "Margen (segundos)",
+        "help": "Cuánto puede retrasarse una llamada antes de dar la tarea por caída.",
+        "error": "Escribe un número entero entre 0 y {maxGraceSeconds}."
       },
       "acceptedStatusCodes": {
         "label": "Códigos de respuesta aceptados",
@@ -174,6 +185,21 @@
         },
         "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar el servicio por caído."
       }
+    },
+    "heartbeat": {
+      "fields": {
+        "name": {
+          "label": "Nombre",
+          "help": "Qué tarea es, por ejemplo Copia nocturna.",
+          "error": "Escribe un nombre, de hasta 100 caracteres."
+        },
+        "intervalSeconds": {
+          "label": "Esperar una llamada cada (segundos)",
+          "help": "Cada cuánto se ejecuta la tarea. Como mínimo {minIntervalSeconds} segundos.",
+          "error": "Escribe un número entero entre {minIntervalSeconds} y {maxIntervalSeconds}."
+        }
+      },
+      "afterSaving": "Al guardarlo, la página del monitor muestra la dirección a la que tiene que llamar la tarea."
     }
   },
   "EditMonitor": {
@@ -195,6 +221,15 @@
     "deleteConfirm": "¿Borrar el monitor «{name}»? Sus resultados e incidentes se borran con él.",
     "notifications": "Avisos",
     "paused": "Este monitor está pausado, así que no se está comprobando. El tiempo que pase pausado cuenta como sin datos: ni arriba ni caído.",
+    "heartbeat": {
+      "title": "Cómo llamarlo",
+      "intro": "Haz que la tarea llame a esta dirección cuando termine bien. Vale cualquier petición GET o POST, sin nada dentro.",
+      "address": "Dirección",
+      "script": "Desde un script",
+      "cron": "Desde cron, después de la tarea",
+      "window": "Se espera cada {interval}. El monitor cae cuando una llamada se retrasa más de {graceSeconds, plural, =0 {un instante} one {# segundo} other {# segundos}}, y la siguiente llamada lo vuelve a levantar.",
+      "secret": "Quien tenga esta dirección puede decir que la tarea se ejecutó, así que trátala como una contraseña."
+    },
     "availabilityTitle": "Disponibilidad",
     "chart": {
       "title": "Tiempo de respuesta",

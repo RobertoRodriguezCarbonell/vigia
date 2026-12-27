@@ -107,6 +107,8 @@ export function checkRequestFor(
       }
       return { type: target.type, url, timeoutMs };
     }
+    case "heartbeat":
+      throw new Error("A heartbeat monitor has nothing to go and check: it waits to be called");
   }
 }
 
@@ -142,5 +144,8 @@ export function addressOf(monitor: MonitorColumns): string {
       const url = openConnection(target.config);
       return url !== null && URL.canParse(url) ? withoutSecrets(new URL(url)) : `${target.type}://`;
     }
+    case "heartbeat":
+      // Its real address works as a password, and this line goes to the channels.
+      return "heartbeat";
   }
 }

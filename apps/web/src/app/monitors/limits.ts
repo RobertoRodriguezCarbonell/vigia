@@ -1,5 +1,6 @@
 import {
   MAX_CERT_EXPIRY_DAYS,
+  MAX_GRACE_SECONDS,
   MAX_INTERVAL_SECONDS,
   MAX_RETRIES,
   MAX_SLOW_THRESHOLD_MS,
@@ -19,4 +20,5 @@ export const monitorLimits = {
   minSlowThresholdMs: MIN_SLOW_THRESHOLD_MS,
   maxSlowThresholdMs: MAX_SLOW_THRESHOLD_MS,
   maxCertExpiryDays: MAX_CERT_EXPIRY_DAYS,
+  maxGraceSeconds: MAX_GRACE_SECONDS,
 };

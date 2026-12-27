@@ -90,6 +90,7 @@ marks a monitor as down.
 | TCP port       | The port accepts a connection                                                              |
 | Postgres       | The database lets Vigía in and answers `select 1`                                          |
 | Redis          | Redis answers `PING`, after signing in if there is a password                              |
+| Heartbeat      | A job or a backup of yours has called its address in time                                  |
 
 A Postgres or Redis monitor takes a connection string, such as
 `postgres://user:password@host:5432/database` or `redis://:password@host:6379`
@@ -100,6 +101,21 @@ starts with the field blank. If you change `VIGIA_SECRET`, those monitors go
 down saying their connection string cannot be read: edit them and type it
 again. Give Vigía a user that can only connect; it needs no access to your
 data.
+
+A heartbeat monitor works the other way round: it checks nothing, and waits
+to be called. It is for things that run on a schedule, such as a backup or a
+nightly job. Its page shows an address of its own, which the job calls when it
+finishes well:
+
+```sh
+0 3 * * * /usr/local/bin/backup.sh && curl -fsS -m 10 --retry 3 https://your-vigia/api/heartbeat/<token>
+```
+
+You say how often the call is expected and how late it may be. When that time
+passes without one, the monitor goes down and you are told; the next call
+brings it back up. The address needs no sign-in, so whoever has it can say the
+job ran: treat it as a password. For the job to reach it, the web app must be
+reachable from where the job runs (see `WEB_BIND` above).
 
 ## Notifications
 

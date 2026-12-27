@@ -1,16 +1,16 @@
 import { type Database, schema } from "@vigia/db";
-import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
+import { deliverDueNotifications } from "@vigia/notify";
 import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import {
-  addressOf,
   type CheckOutcome,
   type CheckRunner,
   checkRequestFor,
   runCheck as runCheckByType,
 } from "./check";
-import { closeOpenIncident, openIncident } from "./incidents";
-import { type CheckVerdict, judge, runSafely } from "./judge";
+import { judgeHeartbeat } from "./heartbeat";
+import { judge, runSafely } from "./judge";
 import { runDueMaintenance } from "./maintenance";
+import { storeVerdict } from "./verdicts";
 
 export * from "./cadence";
 export type {
@@ -22,6 +22,7 @@ export type {
   RedisCheckRequest,
   TcpCheckRequest,
 } from "./check";
+export { type HeartbeatResult, recordHeartbeat } from "./heartbeat";
 export * from "./history";
 export {
   type Incident,
@@ -114,6 +115,11 @@ export async function runTick(db: Database, options: TickOptions): Promise<TickS
 
   const lanes = Array.from({ length: CHECK_CONCURRENCY }, async () => {
     for (let monitor = await takeNext(); monitor; monitor = await takeNext()) {
+      if (monitor.type === "heartbeat") {
+        // Nothing to go and check: it is late, or it is not.
+        if (await judgeHeartbeat(db, monitor.id, now)) summary.checked++;
+        continue;
+      }
       const outcome = await checkWithRetries(runCheck, wait, timeLeftMs, monitor);
       if (outcome) {
         await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
@@ -203,80 +209,4 @@ async function checkWithRetries(
     outcome = await runSafely(runCheck, request);
   }
   return outcome;
-}
-
-/**
- * What to tell the channels about a change of state, if anything. Only
- * changes are announced, never a check that confirms what was already known,
- * and a first check that finds the monitor up is not news.
- */
-function eventFor(
-  previous: schema.MonitorStatus,
-  next: schema.CheckStatus,
-): schema.NotificationEvent | null {
-  if (next === previous) return null;
-  if (next === "down" || next === "degraded") return next;
-  return previous === "down" || previous === "degraded" ? "recovered" : null;
-}
-
-/**
- * Saves the result and moves the monitor to its new state. Going down opens an
- * incident; any other result closes the one that was open. A change of state
- * queues its notifications in the same transaction, so there is one exactly
- * when there is a change.
- */
-async function storeVerdict(
-  db: Database,
-  monitorId: string,
-  verdict: CheckVerdict,
-  now: Date,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Locked, so the state this result is compared with cannot change underneath.
-    const [monitor] = await tx
-      .select()
-      .from(schema.monitors)
-      .where(eq(schema.monitors.id, monitorId))
-      .for("update");
-    // Paused (or deleted) while the check was running: the result is no longer wanted.
-    if (!monitor || monitor.status === "paused") return;
-
-    await tx
-      .update(schema.monitors)
-      .set({
-        status: verdict.status,
-        lastCheckedAt: now,
-        lastLatencyMs: verdict.latencyMs,
-        lastMessage: verdict.message,
-      })
-      .where(eq(schema.monitors.id, monitorId));
-
-    await tx.insert(schema.checkResults).values({ monitorId, ...verdict, checkedAt: now });
-    if (verdict.status === "down") {
-      await openIncident(tx, monitorId, verdict.message, now);
-    } else {
-      await closeOpenIncident(tx, monitorId, now);
-    }
-
-    const event = eventFor(monitor.status, verdict.status);
-    if (event) {
-      await enqueueNotifications(
-        tx,
-        {
-          event,
-          monitor: {
-            id: monitor.id,
-            name: monitor.name,
-            type: monitor.type,
-            url: addressOf(monitor),
-          },
-          status: verdict.status,
-          previousStatus: monitor.status,
-          message: verdict.message,
-          occurredAt: now.toISOString(),
-        },
-        { now },
-      );
-    }
-  });
 }
