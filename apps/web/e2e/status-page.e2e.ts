@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { sample } from "./sample";
+import { signIn } from "./sign-in";
 
 /** The row of one service on the status page. */
 const service = (page: Page, name: string) =>
@@ -121,17 +122,11 @@ const ANOTHER_LOGO = Buffer.from(
   "base64",
 );
 
-// One after the other: the second signs in with the account the first creates.
+// One after the other: they change the same page.
 test.describe
   .serial("the owner", () => {
     test("can take the page down and put it back", async ({ page, browser }) => {
-      // The first visit to a new installation creates its only account.
-      await page.goto("/setup");
-      await page.getByLabel("Código de instalación").fill(sample.setupCode);
-      await page.getByLabel("Email").fill(sample.admin.email);
-      await page.getByLabel("Contraseña").fill(sample.admin.password);
-      await page.getByRole("button", { name: "Crear cuenta" }).click();
-      await expect(page).toHaveURL(/\/$/);
+      await signIn(page);
 
       await page.getByRole("link", { name: "Página de estado" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Página de estado");
@@ -159,11 +154,7 @@ test.describe
     });
 
     test("can change the logo, and is told when a file is not an image", async ({ page }) => {
-      await page.goto("/login");
-      await page.getByLabel("Email").fill(sample.admin.email);
-      await page.getByLabel("Contraseña").fill(sample.admin.password);
-      await page.getByRole("button", { name: "Iniciar sesión" }).click();
-      await expect(page).toHaveURL(/\/$/);
+      await signIn(page);
       await page.goto("/settings/status-page");
       const logoOnPage = async () => (await page.request.get("/status/logo")).body();
       const before = await logoOnPage();
@@ -202,11 +193,7 @@ test.describe
       page,
       browser,
     }) => {
-      await page.goto("/login");
-      await page.getByLabel("Email").fill(sample.admin.email);
-      await page.getByLabel("Contraseña").fill(sample.admin.password);
-      await page.getByRole("button", { name: "Iniciar sesión" }).click();
-      await expect(page).toHaveURL(/\/$/);
+      await signIn(page);
       await page.goto("/settings/status-page");
 
       await page.getByRole("checkbox", { name: sample.unnamed, exact: true }).check();

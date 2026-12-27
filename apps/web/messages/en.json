@@ -381,7 +381,40 @@
   },
   "Setup": {
     "title": "Set up Vigía",
-    "intro": "Create the admin account. It is the only one that can sign in and manage monitors.",
+    "step": "Step {step} of {total}",
+    "language": {
+      "title": "Choose the language",
+      "intro": "Vigía will use it for this installation: its screens, its notifications and the public status page. Each visitor can still pick their own, and you can change it later in Settings."
+    },
+    "account": {
+      "title": "Create the admin account",
+      "intro": "It is the only one that can sign in and manage monitors."
+    },
+    "monitor": {
+      "title": "Add your first monitor",
+      "intro": "A monitor is something Vigía checks again and again, such as your website. When it stops answering, Vigía tells you.",
+      "url": {
+        "label": "Address of your website",
+        "help": "The full address, starting with https://. Vigía will open it every minute, and it counts as working while it answers.",
+        "error": "Enter a full address starting with http:// or https://."
+      },
+      "name": {
+        "label": "Name",
+        "help": "Optional. What to call it in Vigía, such as Shop.",
+        "error": "Use a shorter name, up to 100 characters."
+      },
+      "later": "Vigía can also watch ports, databases, DNS records and scheduled jobs. You can add those, and change every setting of this one, once you are in.",
+      "submit": "Add monitor",
+      "submitting": "Adding…",
+      "skip": "Skip for now",
+      "notSaved": "The monitor could not be saved. Check that the database is running and try again."
+    },
+    "notifications": {
+      "title": "Where should Vigía tell you?",
+      "intro": "When a monitor goes down or recovers, Vigía tells a channel: an email address, a chat or a webhook. You can skip this and add one later, under Notifications.",
+      "submit": "Add channel and finish",
+      "skip": "Skip and finish"
+    },
     "code": {
       "label": "Setup code",
       "help": "The value of VIGIA_SETUP_CODE in this installation.",

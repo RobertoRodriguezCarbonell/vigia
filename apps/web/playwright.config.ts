@@ -13,7 +13,17 @@ export const E2E_PORT = 3210;
  */
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/*.e2e.ts",
+  projects: [
+    // The wizard starts from an installation nobody has set up, so it goes
+    // first: it creates the account and picks the language the rest count on.
+    { name: "setup", testMatch: "setup-wizard.e2e.ts" },
+    {
+      name: "app",
+      testMatch: "**/*.e2e.ts",
+      testIgnore: "setup-wizard.e2e.ts",
+      dependencies: ["setup"],
+    },
+  ],
   // One app and one database for all of them: they take turns.
   workers: 1,
   fullyParallel: false,

@@ -381,7 +381,40 @@
   },
   "Setup": {
     "title": "Configurar Vigía",
-    "intro": "Crea la cuenta de administrador. Es la única que puede iniciar sesión y gestionar monitores.",
+    "step": "Paso {step} de {total}",
+    "language": {
+      "title": "Elige el idioma",
+      "intro": "Vigía lo usará en esta instalación: en sus pantallas, en sus avisos y en la página de estado pública. Cada visitante puede elegir el suyo, y podrás cambiarlo después en Ajustes."
+    },
+    "account": {
+      "title": "Crea la cuenta de administrador",
+      "intro": "Es la única que puede iniciar sesión y gestionar los monitores."
+    },
+    "monitor": {
+      "title": "Añade tu primer monitor",
+      "intro": "Un monitor es algo que Vigía comprueba una y otra vez, por ejemplo tu web. Cuando deja de responder, Vigía te avisa.",
+      "url": {
+        "label": "Dirección de tu web",
+        "help": "La dirección completa, empezando por https://. Vigía la abrirá cada minuto, y cuenta como que funciona mientras responda.",
+        "error": "Escribe una dirección completa que empiece por http:// o https://."
+      },
+      "name": {
+        "label": "Nombre",
+        "help": "Opcional. Cómo llamarlo en Vigía, por ejemplo Tienda.",
+        "error": "Usa un nombre más corto, de hasta 100 caracteres."
+      },
+      "later": "Vigía también puede vigilar puertos, bases de datos, registros DNS y tareas programadas. Podrás añadirlos, y cambiar todos los ajustes de este, en cuanto entres.",
+      "submit": "Añadir monitor",
+      "submitting": "Añadiendo…",
+      "skip": "Saltar por ahora",
+      "notSaved": "No se pudo guardar el monitor. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+    },
+    "notifications": {
+      "title": "¿Dónde quieres que te avise Vigía?",
+      "intro": "Cuando un monitor cae o se recupera, Vigía avisa a un canal: una dirección de email, un chat o un webhook. Puedes saltar este paso y añadir uno después, en Avisos.",
+      "submit": "Añadir canal y terminar",
+      "skip": "Saltar y terminar"
+    },
     "code": {
       "label": "Código de instalación",
       "help": "El valor de VIGIA_SETUP_CODE en esta instalación.",
