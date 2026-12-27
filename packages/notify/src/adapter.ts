@@ -16,6 +16,8 @@ export type ReadConfigResult<Config> =
 export type SendOptions = {
   /** How long to wait for the other side before giving up. */
   timeoutMs: number;
+  /** The language of the installation, for channels that send words to people. */
+  locale: schema.InstanceLocale;
 };
 
 /**
@@ -26,6 +28,8 @@ export type SendOptions = {
 export type ChannelAdapter<Config> = {
   /** Checks the settings the user typed and turns them into what is stored. */
   readConfig: (input: Record<string, string | undefined>) => ReadConfigResult<Config>;
+  /** Where the channel sends, in a line that is safe to show: never a password. */
+  describe: (config: Config) => string;
   /** Sends one notification. Resolves once the other side accepted it; throws, saying why, when it did not. */
   send: (config: Config, notification: OutgoingNotification, options: SendOptions) => Promise<void>;
 };

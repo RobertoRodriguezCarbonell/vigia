@@ -20,7 +20,8 @@
     "databaseHelp": "Check that the database is running and that DATABASE_URL is set.",
     "engineNeverRan": "The engine has not run yet",
     "engineHelp": "Start the worker so checks can run.",
-    "engineLastRan": "Engine last ran {when}"
+    "engineLastRan": "Engine last ran {when}",
+    "notifications": "Notifications"
   },
   "NewMonitor": {
     "title": "Add a monitor",
@@ -185,33 +186,119 @@
     "intro": "Vigía tells your channels when a monitor goes down, becomes degraded or recovers. Only on those changes, never once per failed check.",
     "unreachable": "The channels could not be read. Check that the database is running and try again.",
     "channelsTitle": "Channels",
-    "empty": "No channels yet. Add a webhook below.",
-    "addTitle": "Add a webhook",
-    "addIntro": "Vigía sends a POST request with the change as JSON to the address you give. An answer in the 200s counts as delivered; anything else is retried up to four more times over the next hours, waiting longer each time.",
+    "empty": "No channels yet. Add one below.",
+    "addTitle": "Add a channel",
+    "addIntro": "A notification that does not go out is retried up to four more times over the next hours, waiting longer each time.",
+    "type": {
+      "label": "Kind of channel",
+      "email": "Email",
+      "webhook": "Webhook",
+      "help": {
+        "email": "Vigía sends an email through your mail server (SMTP). Any provider works.",
+        "webhook": "Vigía sends a POST request with the change as JSON to the address you give. An answer in the 200s counts as delivered."
+      }
+    },
     "fields": {
+      "to": {
+        "label": "Send to",
+        "help": "One or more email addresses, separated by commas.",
+        "error": "Enter between 1 and {maxRecipients} email addresses, separated by commas."
+      },
+      "from": {
+        "label": "Sent from",
+        "help": "The address the emails come from. Your mail server must allow it.",
+        "error": "Enter an email address."
+      },
+      "host": {
+        "label": "Mail server",
+        "help": "The SMTP server of your provider.",
+        "error": "Enter the name of the server, without spaces."
+      },
+      "port": {
+        "label": "Port",
+        "help": "Usually 587, or 465 with TLS.",
+        "error": "Enter a port between 1 and 65535."
+      },
+      "security": {
+        "label": "Connection security",
+        "help": "Use the one your provider gives for the port. Without encryption, the password travels in the clear.",
+        "options": {
+          "starttls": "STARTTLS (usually port 587)",
+          "tls": "TLS (usually port 465)",
+          "none": "None"
+        }
+      },
+      "username": {
+        "label": "Username",
+        "help": "Leave it blank if the server asks for no login.",
+        "error": "Enter the username that goes with the password."
+      },
+      "password": {
+        "label": "Password",
+        "help": "Stored encrypted. It is not shown again.",
+        "error": "Enter the password that goes with the username."
+      },
+      "name": {
+        "label": "Name",
+        "help": "Optional. If you leave it blank, the channel is named after where it sends.",
+        "error": "Use a shorter name, up to {maxNameLength} characters."
+      },
       "url": {
         "label": "Address",
         "help": "The full address that will receive the notifications, starting with http:// or https://.",
         "error": "Enter a full address starting with http:// or https://."
-      },
-      "name": {
-        "label": "Name",
-        "help": "Optional. If you leave it blank, the domain of the address is used.",
-        "error": "Use a shorter name, up to {maxNameLength} characters."
       }
     },
     "monitors": {
       "label": "Monitors it hears about",
       "none": "No monitors yet. You can choose this channel when you add one."
     },
-    "submit": "Add webhook",
+    "submit": "Add channel",
     "submitting": "Adding…",
-    "added": "Webhook added",
+    "added": "Channel added",
     "save": "Save",
     "saving": "Saving…",
     "saved": "Saved",
     "notSaved": "It could not be saved. Check that the database is running and try again.",
     "delete": "Delete",
-    "deleteConfirm": "Delete the channel “{name}”? Notifications it has not sent yet are lost."
+    "deleteConfirm": "Delete the channel “{name}”? Notifications it has not sent yet are lost.",
+    "unreadable": "Vigía cannot read the settings of this channel: VIGIA_SECRET is not the one they were saved with. Put the previous value back, or delete the channel and add it again.",
+    "test": {
+      "send": "Send test",
+      "sending": "Sending…",
+      "sent": "Test sent. Check that it arrived.",
+      "failed": "The test failed: {error}",
+      "notSent": "The test could not be sent. Check that the database is running and try again."
+    },
+    "deliveries": {
+      "title": "Latest notifications",
+      "empty": "Nothing has been sent yet.",
+      "event": {
+        "down": "{monitor} went down",
+        "degraded": "{monitor} became degraded",
+        "recovered": "{monitor} recovered",
+        "test": "Test notification"
+      },
+      "outcome": {
+        "delivered": "Delivered",
+        "failed": "Failed",
+        "retrying": "Retrying",
+        "queued": "Queued"
+      },
+      "nextAttempt": "{attempts, plural, one {# attempt} other {# attempts}} so far. Next one around {when}."
+    }
+  },
+  "MonitorChannels": {
+    "title": "Notifications of the monitor",
+    "back": "← Monitors",
+    "intro": "Choose the channels that are told when {monitor} goes down, becomes degraded or recovers.",
+    "label": "Notify through",
+    "none": "No notification channels yet.",
+    "manage": "Manage channels",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "notSaved": "It could not be saved. Check that the database is running and try again.",
+    "unreachable": "The channels could not be read. Check that the database is running and try again."
   }
 }

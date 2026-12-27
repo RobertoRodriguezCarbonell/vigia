@@ -2,16 +2,23 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState, useTransition } from "react";
-import { removeChannel, saveChannelMonitors } from "./actions";
-import type { ChannelMonitorsState } from "./form-data";
+import { removeChannel, saveChannelMonitors, testChannel } from "./actions";
+import type { ChannelMonitorsState, ChannelTestState } from "./form-data";
 import { MonitorCheckboxes, type MonitorOption } from "./monitor-checkboxes";
 
 type Props = {
-  channel: { id: string; name: string; url: string; monitorIds: string[] };
+  channel: {
+    id: string;
+    name: string;
+    type: "webhook" | "email";
+    /** Where it sends, or null when its settings cannot be read. */
+    destination: string | null;
+    monitorIds: string[];
+  };
   monitors: MonitorOption[];
 };
 
-/** One existing channel: where it sends, which monitors it hears about, and a way to delete it. */
+/** One existing channel: where it sends, a way to test it, which monitors it hears about, and a way to delete it. */
 export function ChannelCard({ channel, monitors }: Props) {
   const t = useTranslations("Notifications");
   const initial: ChannelMonitorsState = { monitorIds: channel.monitorIds, outcome: "untouched" };
@@ -19,6 +26,8 @@ export function ChannelCard({ channel, monitors }: Props) {
     saveChannelMonitors.bind(null, channel.id),
     initial,
   );
+  const untested: ChannelTestState = { outcome: "untouched" };
+  const [test, testAction, testing] = useActionState(testChannel.bind(null, channel.id), untested);
   const [deleting, startDeleting] = useTransition();
 
   const remove = () => {
@@ -31,7 +40,15 @@ export function ChannelCard({ channel, monitors }: Props) {
       <div className="flex items-start justify-between gap-6">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate font-medium">{channel.name}</span>
-          <span className="truncate font-mono text-sm text-muted">{channel.url}</span>
+          <span className="truncate text-sm text-muted">
+            {t(`type.${channel.type}`)}
+            {channel.destination !== null && (
+              <>
+                {" · "}
+                <span className="font-mono">{channel.destination}</span>
+              </>
+            )}
+          </span>
         </div>
         <button
           type="button"
@@ -42,6 +59,31 @@ export function ChannelCard({ channel, monitors }: Props) {
           {t("delete")}
         </button>
       </div>
+
+      {channel.destination === null && (
+        <p role="alert" className="text-sm text-down">
+          {t("unreadable")}
+        </p>
+      )}
+
+      <form action={testAction} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          type="submit"
+          disabled={testing}
+          className="rounded-md border border-line px-3 py-1.5 text-sm font-medium disabled:opacity-60"
+        >
+          {testing ? t("test.sending") : t("test.send")}
+        </button>
+        <p aria-live="polite" className="min-w-0 text-sm break-words">
+          {!testing && test.outcome === "sent" && <span className="text-up">{t("test.sent")}</span>}
+          {!testing && test.outcome === "failed" && (
+            <span className="text-down">{t("test.failed", { error: test.error })}</span>
+          )}
+          {!testing && test.outcome === "notSent" && (
+            <span className="text-down">{t("test.notSent")}</span>
+          )}
+        </p>
+      </form>
 
       <form action={formAction} className="flex flex-col gap-4">
         <MonitorCheckboxes

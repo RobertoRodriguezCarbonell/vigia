@@ -6,4 +6,9 @@ import { defineConfig } from "vitest/config";
 const rootEnvFile = path.join(import.meta.dirname, "../../.env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
-export default defineConfig({});
+export default defineConfig({
+  test: {
+    // Channel settings are sealed with this; tests never use the real one.
+    env: { VIGIA_SECRET: "a-secret-for-tests-of-at-least-32-characters" },
+  },
+});
