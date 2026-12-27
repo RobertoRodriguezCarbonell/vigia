@@ -1,12 +1,9 @@
+import { isIP } from "node:net";
 import { type Database, schema } from "@vigia/db";
 import { attachChannels } from "@vigia/notify";
 import { and, asc, eq } from "drizzle-orm";
-import {
-  type CheckRunner,
-  DEFAULT_ACCEPTED_STATUS_CODES,
-  parseStatusCodes,
-  runHttpCheck,
-} from "./http";
+import { addressOf, type CheckRunner, checkRequestFor, hostAndPort, runCheck } from "./check";
+import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
 
@@ -20,6 +17,7 @@ export const MIN_SLOW_THRESHOLD_MS = 1;
 /** An answer slower than the longest timeout never arrives, so no threshold goes past it. */
 export const MAX_SLOW_THRESHOLD_MS = MAX_TIMEOUT_SECONDS * 1000;
 export const MAX_CERT_EXPIRY_DAYS = 365;
+export const MAX_PORT = 65535;
 
 export const monitorDefaults = {
   intervalSeconds: 60,
@@ -29,46 +27,74 @@ export const monitorDefaults = {
   acceptedStatusCodes: DEFAULT_ACCEPTED_STATUS_CODES,
 } as const;
 
-/** What the user fills in. Only the URL is required; the rest has defaults. */
-export type MonitorInput = {
-  url: string;
-  /** Defaults to the URL's host. */
+/** What the user can fill in whatever the monitor checks. All of it has defaults. */
+type CommonMonitorInput = {
+  /** Defaults to the URL's host, or to the host and port. */
   name?: string;
   intervalSeconds?: number;
   timeoutSeconds?: number;
-  acceptedStatusCodes?: string;
-  expectedText?: string;
   /** How many more times a failed check is tried before the monitor counts as down. */
   retries?: number;
   /** A slower answer than this is degraded. Left out, no answer is too slow. */
   slowThresholdMs?: number;
-  /** A certificate expiring within this many days is degraded. Zero never warns. */
-  certExpiryDays?: number;
   /** The channels that hear about this monitor. Ones that do not exist are ignored. */
   channelIds?: string[];
 };
 
+/** An HTTP monitor: only the URL is required. The type can be left out. */
+export type HttpMonitorInput = CommonMonitorInput & {
+  type?: "http";
+  url: string;
+  acceptedStatusCodes?: string;
+  expectedText?: string;
+  /** A certificate expiring within this many days is degraded. Zero never warns. */
+  certExpiryDays?: number;
+};
+
+/** A TCP monitor: up while the port accepts connections. */
+export type TcpMonitorInput = CommonMonitorInput & {
+  type: "tcp";
+  /** A host name or an IP address. */
+  host: string;
+  port: number;
+};
+
+export type MonitorInput = HttpMonitorInput | TcpMonitorInput;
+
+type FieldsOf<Input> = Input extends unknown ? Exclude<keyof Input, "type" | "channelIds"> : never;
+
 /** The fields that can be refused. Channels are not one: unknown ones are just left out. */
-export type MonitorField = Exclude<keyof MonitorInput, "channelIds">;
+export type MonitorField = FieldsOf<MonitorInput>;
 
 export type CreateMonitorResult = { ok: true; id: string } | { ok: false; invalid: MonitorField[] };
 
-export type Monitor = {
+/** What every monitor has, whatever it checks. */
+type MonitorBase = {
   id: string;
   name: string;
-  url: string;
+  /** Where it points, as one line: the URL, or `tcp://host:port`. */
+  address: string;
   intervalSeconds: number;
   timeoutSeconds: number;
-  acceptedStatusCodes: string;
-  expectedText: string | null;
   retries: number;
   slowThresholdMs: number | null;
-  certExpiryDays: number;
   status: schema.MonitorStatus;
   lastCheckedAt: Date | null;
   lastLatencyMs: number | null;
   lastMessage: string | null;
 };
+
+export type HttpMonitor = MonitorBase & {
+  type: "http";
+  url: string;
+  acceptedStatusCodes: string;
+  expectedText: string | null;
+  certExpiryDays: number;
+};
+
+export type TcpMonitor = MonitorBase & { type: "tcp"; host: string; port: number };
+
+export type Monitor = HttpMonitor | TcpMonitor;
 
 export type Check = {
   status: schema.CheckStatus;
@@ -79,6 +105,7 @@ export type Check = {
 
 const MAX_NAME_LENGTH = 100;
 const MAX_URL_LENGTH = 2000;
+const MAX_HOST_LENGTH = 253;
 const MAX_EXPECTED_TEXT_LENGTH = 1000;
 
 function parseHttpUrl(text: string): URL | null {
@@ -87,12 +114,24 @@ function parseHttpUrl(text: string): URL | null {
   return url.protocol === "http:" || url.protocol === "https:" ? url : null;
 }
 
+/**
+ * Reads a host name or an IP address, and nothing else: no scheme, port or
+ * path. Returns it as a connection wants it, an IPv6 address without brackets.
+ */
+function parseHost(text: string): string | null {
+  const host = text.replace(/^\[(.*)\]$/, "$1");
+  if (host === "" || host.length > MAX_HOST_LENGTH) return null;
+  if (isIP(host)) return host;
+  if (/[\s/?#@\\:[\]]/.test(host) || !URL.canParse(`http://${host}/`)) return null;
+  // The URL parser knows which names are valid, and writes them one way.
+  return new URL(`http://${host}/`).hostname || null;
+}
+
 const isWholeNumberBetween = (value: number, min: number, max: number) =>
   Number.isInteger(value) && value >= min && value <= max;
 
-type ParsedMonitor = {
+type ParsedMonitor = schema.MonitorTarget & {
   name: string;
-  config: schema.HttpMonitorConfig;
   intervalSeconds: number;
   timeoutSeconds: number;
   retries: number;
@@ -100,23 +139,69 @@ type ParsedMonitor = {
   certExpiryDays: number;
 };
 
-/** Fills in the defaults and checks every field. Whatever is left blank gets its default. */
-function parseMonitorInput(
-  input: MonitorInput,
-): { ok: true; monitor: ParsedMonitor } | { ok: false; invalid: MonitorField[] } {
+type ParsedTarget = {
+  /** Null when the fields that say where to look are not valid. */
+  target: schema.MonitorTarget | null;
+  /** What the monitor is called when the user gives it no name. */
+  defaultName: string;
+  certExpiryDays: number;
+  invalid: MonitorField[];
+};
+
+function parseHttpTarget(input: HttpMonitorInput): ParsedTarget {
   const url = parseHttpUrl(input.url.trim());
-  const name = input.name?.trim() || url?.host || "";
-  const intervalSeconds = input.intervalSeconds ?? monitorDefaults.intervalSeconds;
-  const timeoutSeconds = input.timeoutSeconds ?? monitorDefaults.timeoutSeconds;
   const acceptedStatusCodes =
     input.acceptedStatusCodes?.trim() || monitorDefaults.acceptedStatusCodes;
   const expectedText = input.expectedText?.trim() || null;
-  const retries = input.retries ?? monitorDefaults.retries;
-  const slowThresholdMs = input.slowThresholdMs ?? null;
   const certExpiryDays = input.certExpiryDays ?? monitorDefaults.certExpiryDays;
 
   const invalid: MonitorField[] = [];
   if (!url) invalid.push("url");
+  if (!parseStatusCodes(acceptedStatusCodes)) invalid.push("acceptedStatusCodes");
+  if ((expectedText?.length ?? 0) > MAX_EXPECTED_TEXT_LENGTH) invalid.push("expectedText");
+  if (!isWholeNumberBetween(certExpiryDays, 0, MAX_CERT_EXPIRY_DAYS)) {
+    invalid.push("certExpiryDays");
+  }
+  return {
+    target: url && {
+      type: "http",
+      config: { url: url.href, acceptedStatusCodes, expectedText },
+    },
+    defaultName: url?.host ?? "",
+    certExpiryDays,
+    invalid,
+  };
+}
+
+function parseTcpTarget(input: TcpMonitorInput): ParsedTarget {
+  const host = parseHost(input.host.trim());
+  const port = isWholeNumberBetween(input.port, 1, MAX_PORT) ? input.port : null;
+
+  const invalid: MonitorField[] = [];
+  if (host === null) invalid.push("host");
+  if (port === null) invalid.push("port");
+  const known = host !== null && port !== null;
+  return {
+    target: known ? { type: "tcp", config: { host, port } } : null,
+    defaultName: known ? hostAndPort(host, port) : "",
+    // A bare connection shows no certificate; the column still wants a value.
+    certExpiryDays: monitorDefaults.certExpiryDays,
+    invalid,
+  };
+}
+
+/** Fills in the defaults and checks every field. Whatever is left blank gets its default. */
+function parseMonitorInput(
+  input: MonitorInput,
+): { ok: true; monitor: ParsedMonitor } | { ok: false; invalid: MonitorField[] } {
+  const { target, defaultName, certExpiryDays, invalid } =
+    input.type === "tcp" ? parseTcpTarget(input) : parseHttpTarget(input);
+  const name = input.name?.trim() || defaultName;
+  const intervalSeconds = input.intervalSeconds ?? monitorDefaults.intervalSeconds;
+  const timeoutSeconds = input.timeoutSeconds ?? monitorDefaults.timeoutSeconds;
+  const retries = input.retries ?? monitorDefaults.retries;
+  const slowThresholdMs = input.slowThresholdMs ?? null;
+
   if (name.length > MAX_NAME_LENGTH) invalid.push("name");
   if (!isWholeNumberBetween(intervalSeconds, MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS)) {
     invalid.push("intervalSeconds");
@@ -124,8 +209,6 @@ function parseMonitorInput(
   if (!isWholeNumberBetween(timeoutSeconds, MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS)) {
     invalid.push("timeoutSeconds");
   }
-  if (!parseStatusCodes(acceptedStatusCodes)) invalid.push("acceptedStatusCodes");
-  if ((expectedText?.length ?? 0) > MAX_EXPECTED_TEXT_LENGTH) invalid.push("expectedText");
   if (!isWholeNumberBetween(retries, 0, MAX_RETRIES)) invalid.push("retries");
   if (
     slowThresholdMs !== null &&
@@ -133,16 +216,13 @@ function parseMonitorInput(
   ) {
     invalid.push("slowThresholdMs");
   }
-  if (!isWholeNumberBetween(certExpiryDays, 0, MAX_CERT_EXPIRY_DAYS)) {
-    invalid.push("certExpiryDays");
-  }
-  if (!url || invalid.length > 0) return { ok: false, invalid };
+  if (!target || invalid.length > 0) return { ok: false, invalid: inFormOrder(invalid) };
 
   return {
     ok: true,
     monitor: {
+      ...target,
       name,
-      config: { url: url.href, acceptedStatusCodes, expectedText },
       intervalSeconds,
       timeoutSeconds,
       retries,
@@ -152,7 +232,25 @@ function parseMonitorInput(
   };
 }
 
-/** Creates an HTTP monitor, due for its first check straight away. */
+const FIELD_ORDER: MonitorField[] = [
+  "url",
+  "host",
+  "port",
+  "name",
+  "intervalSeconds",
+  "timeoutSeconds",
+  "acceptedStatusCodes",
+  "expectedText",
+  "retries",
+  "slowThresholdMs",
+  "certExpiryDays",
+];
+
+/** The refused fields in the order a form shows them, whatever order they were checked in. */
+const inFormOrder = (fields: MonitorField[]) =>
+  FIELD_ORDER.filter((field) => fields.includes(field));
+
+/** Creates a monitor, due for its first check straight away. */
 export async function createMonitor(
   db: Database,
   input: MonitorInput,
@@ -166,7 +264,7 @@ export async function createMonitor(
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(schema.monitors)
-      .values({ ...parsed.monitor, type: "http", nextCheckAt: now, createdAt: now })
+      .values({ ...parsed.monitor, nextCheckAt: now, createdAt: now })
       .returning({ id: schema.monitors.id });
     const id = (created as { id: string }).id;
     await attachChannels(tx, id, input.channelIds ?? []);
@@ -229,11 +327,9 @@ export async function testMonitor(
 ): Promise<TestMonitorResult> {
   const parsed = parseMonitorInput(input);
   if (!parsed.ok) return parsed;
-  const { config, timeoutSeconds, slowThresholdMs, certExpiryDays } = parsed.monitor;
 
-  const outcome = await runSafely(options.runCheck ?? runHttpCheck, { ...config, timeoutSeconds });
-  const verdict = judge({ slowThresholdMs, certExpiryDays }, outcome, options.now ?? new Date());
-  return { ok: true, check: verdict };
+  const outcome = await runSafely(options.runCheck ?? runCheck, checkRequestFor(parsed.monitor));
+  return { ok: true, check: judge(parsed.monitor, outcome, options.now ?? new Date()) };
 }
 
 const MONITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -245,22 +341,29 @@ export function isMonitorId(text: string): boolean {
 
 type MonitorRow = typeof schema.monitors.$inferSelect;
 
-const toMonitor = (row: MonitorRow): Monitor => ({
-  id: row.id,
-  name: row.name,
-  url: row.config.url,
-  intervalSeconds: row.intervalSeconds,
-  timeoutSeconds: row.timeoutSeconds,
-  acceptedStatusCodes: row.config.acceptedStatusCodes,
-  expectedText: row.config.expectedText,
-  retries: row.retries,
-  slowThresholdMs: row.slowThresholdMs,
-  certExpiryDays: row.certExpiryDays,
-  status: row.status,
-  lastCheckedAt: row.lastCheckedAt,
-  lastLatencyMs: row.lastLatencyMs,
-  lastMessage: row.lastMessage,
-});
+function toMonitor(row: MonitorRow): Monitor {
+  const base: MonitorBase = {
+    id: row.id,
+    name: row.name,
+    address: addressOf(row),
+    intervalSeconds: row.intervalSeconds,
+    timeoutSeconds: row.timeoutSeconds,
+    retries: row.retries,
+    slowThresholdMs: row.slowThresholdMs,
+    status: row.status,
+    lastCheckedAt: row.lastCheckedAt,
+    lastLatencyMs: row.lastLatencyMs,
+    lastMessage: row.lastMessage,
+  };
+  // The two columns are written together, so the type says which settings these are.
+  const target = { type: row.type, config: row.config } as schema.MonitorTarget;
+  switch (target.type) {
+    case "http":
+      return { ...base, type: "http", ...target.config, certExpiryDays: row.certExpiryDays };
+    case "tcp":
+      return { ...base, type: "tcp", ...target.config };
+  }
+}
 
 /** One monitor with its current state, or null when there is none with that id. */
 export async function getMonitor(db: Database, monitorId: string): Promise<Monitor | null> {

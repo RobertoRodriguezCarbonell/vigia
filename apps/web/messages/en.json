@@ -47,16 +47,37 @@
   },
   "NewMonitor": {
     "title": "Add a monitor",
-    "intro": "Vigía will request this address on a schedule and tell you whether it answers.",
+    "intro": "Vigía will check it on a schedule and tell you whether it answers.",
     "submit": "Add monitor",
     "submitting": "Adding…",
     "cancel": "Cancel",
     "notSaved": "The monitor could not be saved. Check that the database is running and try again.",
+    "type": {
+      "label": "What to check",
+      "http": {
+        "label": "Website or API",
+        "help": "Requests an address over HTTP and checks the answer."
+      },
+      "tcp": {
+        "label": "TCP port",
+        "help": "Checks that a port accepts connections, whatever the service speaks."
+      }
+    },
     "fields": {
       "url": {
         "label": "Address",
         "help": "The full address, starting with http:// or https://.",
         "error": "Enter a full address starting with http:// or https://."
+      },
+      "host": {
+        "label": "Host",
+        "help": "A host name or an IP address, such as db.example.com.",
+        "error": "Enter a host name or an IP address, without a scheme, port or path."
+      },
+      "port": {
+        "label": "Port",
+        "help": "The port the service listens on, such as 5432.",
+        "error": "Enter a whole number between 1 and 65535."
       },
       "name": {
         "label": "Name",
@@ -114,6 +135,34 @@
       },
       "latency": "{ms} ms",
       "notSaved": "Nothing was saved. This was a single attempt: a real check retries before it calls the site down."
+    },
+    "tcp": {
+      "fields": {
+        "name": {
+          "help": "Optional. If you leave it blank, the host and port are used."
+        },
+        "timeoutSeconds": {
+          "help": "How long to wait for the connection before counting it as down."
+        },
+        "retries": {
+          "help": "How many more times a failed check is tried, a few seconds apart, before the service counts as down."
+        },
+        "slowThresholdMs": {
+          "help": "Optional. A slower connection shows the service as degraded, not down."
+        }
+      },
+      "channels": {
+        "help": "These channels are told when the service goes down, becomes degraded or recovers.",
+        "none": "No notification channels yet. <link>Add one</link> to be told when the service goes down."
+      },
+      "test": {
+        "result": {
+          "up": "It works: the port accepted the connection",
+          "degraded": "It connects, but it would show as degraded",
+          "down": "It would show as down"
+        },
+        "notSaved": "Nothing was saved. This was a single attempt: a real check retries before it calls the service down."
+      }
     }
   },
   "EditMonitor": {

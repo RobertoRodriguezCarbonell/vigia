@@ -1,15 +1,7 @@
 import type { schema } from "@vigia/db";
-import type { CheckOutcome, CheckRunner } from "./http";
+import type { CheckOutcome, CheckRequest, CheckRunner } from "./check";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** What a check needs to know about the monitor it checks. */
-export type CheckSettings = {
-  url: string;
-  timeoutSeconds: number;
-  acceptedStatusCodes: string;
-  expectedText: string | null;
-};
 
 /** When an answer that arrived is still not good enough. */
 export type Thresholds = {
@@ -29,16 +21,10 @@ export type CheckVerdict = {
 /** Runs one check. A check that throws is a failed check, not a failure of whoever asked for it. */
 export async function runSafely(
   runCheck: CheckRunner,
-  settings: CheckSettings,
+  request: CheckRequest,
 ): Promise<CheckOutcome> {
   try {
-    return await runCheck({
-      type: "http",
-      url: settings.url,
-      timeoutMs: settings.timeoutSeconds * 1000,
-      acceptedStatusCodes: settings.acceptedStatusCodes,
-      expectedText: settings.expectedText,
-    });
+    return await runCheck(request);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { status: "down", latencyMs: null, message };

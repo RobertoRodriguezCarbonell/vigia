@@ -1,14 +1,26 @@
 import { type Database, schema } from "@vigia/db";
 import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
 import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
-import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
+import {
+  addressOf,
+  type CheckOutcome,
+  type CheckRunner,
+  checkRequestFor,
+  runCheck as runCheckByType,
+} from "./check";
 import { closeOpenIncident, openIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
 import { runDueMaintenance } from "./maintenance";
 
 export * from "./cadence";
+export type {
+  CheckOutcome,
+  CheckRequest,
+  CheckRunner,
+  HttpCheckRequest,
+  TcpCheckRequest,
+} from "./check";
 export * from "./history";
-export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
 export {
   type Incident,
   type IncidentHistory,
@@ -76,7 +88,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export async function runTick(db: Database, options: TickOptions): Promise<TickSummary> {
   const now = options.now ?? new Date();
-  const runCheck = options.runCheck ?? runHttpCheck;
+  const runCheck = options.runCheck ?? runCheckByType;
   const wait = options.wait ?? sleep;
   const startedAt = performance.now();
   const elapsedMs = options.elapsedMs ?? (() => performance.now() - startedAt);
@@ -181,12 +193,12 @@ async function checkWithRetries(
   timeLeftMs: () => number,
   monitor: ClaimedMonitor,
 ): Promise<CheckOutcome | null> {
-  const settings = { ...monitor.config, timeoutSeconds: monitor.timeoutSeconds };
-  let outcome = await runSafely(runCheck, settings);
+  const request = checkRequestFor(monitor);
+  let outcome = await runSafely(runCheck, request);
   for (let retry = 0; retry < monitor.retries && outcome.status === "down"; retry++) {
     if (timeLeftMs() < RETRY_DELAY_MS + monitor.timeoutSeconds * 1000) return null;
     await wait(RETRY_DELAY_MS);
-    outcome = await runSafely(runCheck, settings);
+    outcome = await runSafely(runCheck, request);
   }
   return outcome;
 }
@@ -254,7 +266,7 @@ async function storeVerdict(
             id: monitor.id,
             name: monitor.name,
             type: monitor.type,
-            url: monitor.config.url,
+            url: addressOf(monitor),
           },
           status: verdict.status,
           previousStatus: monitor.status,

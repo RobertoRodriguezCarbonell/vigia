@@ -47,16 +47,37 @@
   },
   "NewMonitor": {
     "title": "Añadir un monitor",
-    "intro": "Vigía pedirá esta dirección cada cierto tiempo y te dirá si responde.",
+    "intro": "Vigía lo comprobará cada cierto tiempo y te dirá si responde.",
     "submit": "Añadir monitor",
     "submitting": "Añadiendo…",
     "cancel": "Cancelar",
     "notSaved": "No se pudo guardar el monitor. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "type": {
+      "label": "Qué comprobar",
+      "http": {
+        "label": "Web o API",
+        "help": "Pide una dirección por HTTP y comprueba la respuesta."
+      },
+      "tcp": {
+        "label": "Puerto TCP",
+        "help": "Comprueba que un puerto acepta conexiones, hable lo que hable el servicio."
+      }
+    },
     "fields": {
       "url": {
         "label": "Dirección",
         "help": "La dirección completa, empezando por http:// o https://.",
         "error": "Escribe una dirección completa que empiece por http:// o https://."
+      },
+      "host": {
+        "label": "Host",
+        "help": "Un nombre de host o una dirección IP, como db.example.com.",
+        "error": "Escribe un nombre de host o una dirección IP, sin esquema, puerto ni ruta."
+      },
+      "port": {
+        "label": "Puerto",
+        "help": "El puerto en el que escucha el servicio, como 5432.",
+        "error": "Escribe un número entero entre 1 y 65535."
       },
       "name": {
         "label": "Nombre",
@@ -114,6 +135,34 @@
       },
       "latency": "{ms} ms",
       "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar la web por caída."
+    },
+    "tcp": {
+      "fields": {
+        "name": {
+          "help": "Opcional. Si lo dejas en blanco, se usan el host y el puerto."
+        },
+        "timeoutSeconds": {
+          "help": "Cuánto esperar a la conexión antes de darlo por caído."
+        },
+        "retries": {
+          "help": "Cuántas veces más se repite una comprobación fallida, con unos segundos de espera, antes de dar el servicio por caído."
+        },
+        "slowThresholdMs": {
+          "help": "Opcional. Una conexión más lenta muestra el servicio como degradado, no como caído."
+        }
+      },
+      "channels": {
+        "help": "Estos canales reciben un aviso cuando el servicio cae, se degrada o se recupera.",
+        "none": "Todavía no hay canales de aviso. <link>Añade uno</link> para enterarte cuando el servicio caiga."
+      },
+      "test": {
+        "result": {
+          "up": "Funciona: el puerto aceptó la conexión",
+          "degraded": "Conecta, pero se mostraría como degradado",
+          "down": "Se mostraría como caído"
+        },
+        "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar el servicio por caído."
+      }
     }
   },
   "EditMonitor": {

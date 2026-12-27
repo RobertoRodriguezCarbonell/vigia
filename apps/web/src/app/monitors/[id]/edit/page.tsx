@@ -54,17 +54,22 @@ export default async function EditMonitorPage(props: { params: Promise<{ id: str
         ) : (
           <MonitorForm
             action={saveMonitor.bind(null, id)}
+            type={monitor.type}
             values={{
-              url: monitor.url,
+              ...(monitor.type === "tcp"
+                ? { host: monitor.host, port: String(monitor.port) }
+                : {
+                    url: monitor.url,
+                    acceptedStatusCodes: monitor.acceptedStatusCodes,
+                    expectedText: monitor.expectedText ?? "",
+                    certExpiryDays: String(monitor.certExpiryDays),
+                  }),
               name: monitor.name,
               intervalSeconds: String(monitor.intervalSeconds),
               timeoutSeconds: String(monitor.timeoutSeconds),
-              acceptedStatusCodes: monitor.acceptedStatusCodes,
-              expectedText: monitor.expectedText ?? "",
               retries: String(monitor.retries),
               slowThresholdMs:
                 monitor.slowThresholdMs === null ? "" : String(monitor.slowThresholdMs),
-              certExpiryDays: String(monitor.certExpiryDays),
             }}
             limits={monitorLimits}
             submitLabel={t("save")}

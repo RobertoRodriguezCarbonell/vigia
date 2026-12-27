@@ -26,7 +26,7 @@ export const ticks = pgTable(
   (table) => [index("ticks_ran_at_idx").on(table.ranAt)],
 );
 
-export type MonitorType = "http";
+export type MonitorType = "http" | "tcp";
 
 /**
  * `pending` until the first check finishes. `degraded` answers, but slowly or
@@ -46,20 +46,33 @@ export type HttpMonitorConfig = {
   expectedText: string | null;
 };
 
+/** What a TCP monitor needs to know: where the port is. */
+export type TcpMonitorConfig = {
+  /** A host name or an IP address, without brackets. */
+  host: string;
+  port: number;
+};
+
+export type MonitorConfig = HttpMonitorConfig | TcpMonitorConfig;
+
+/** A monitor's type with the settings that go with it. The two columns are only ever written together. */
+export type MonitorTarget =
+  { type: "http"; config: HttpMonitorConfig } | { type: "tcp"; config: TcpMonitorConfig };
+
 export const monitors = pgTable(
   "monitors",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     type: text("type").$type<MonitorType>().notNull(),
-    config: jsonb("config").$type<HttpMonitorConfig>().notNull(),
+    config: jsonb("config").$type<MonitorConfig>().notNull(),
     intervalSeconds: integer("interval_seconds").notNull(),
     timeoutSeconds: integer("timeout_seconds").notNull(),
     /** How many more times a failed check is tried before the monitor counts as down. */
     retries: integer("retries").notNull().default(2),
     /** A slower answer than this is degraded. Null when no answer is too slow. */
     slowThresholdMs: integer("slow_threshold_ms"),
-    /** A certificate expiring within this many days is degraded. */
+    /** A certificate expiring within this many days is degraded. Only HTTP monitors read one. */
     certExpiryDays: integer("cert_expiry_days").notNull().default(14),
     status: text("status").$type<MonitorStatus>().notNull().default("pending"),
     /** A tick claims the monitor by pushing this into the future. */
@@ -178,6 +191,7 @@ export type NotificationEvent = "down" | "recovered" | "degraded" | "test";
 /** What happened, as it was when it happened. Stored so every retry says the same thing. */
 export type Notification = {
   event: NotificationEvent;
+  /** `url` is the monitor's address: for a TCP monitor, `tcp://host:port`. */
   monitor: { id: string; name: string; type: MonitorType; url: string };
   status: CheckStatus;
   previousStatus: MonitorStatus;

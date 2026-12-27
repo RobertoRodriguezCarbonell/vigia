@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CheckOutcome,
   createMonitor,
-  type MonitorInput,
+  type HttpMonitorInput,
   pauseMonitor,
   resumeMonitor,
   runTick,
@@ -51,7 +51,7 @@ describe("notifications on state changes", () => {
    * One monitor checked every 30 s, with no retries and a webhook attached,
    * against a scripted network: each tick's check takes the next answer.
    */
-  async function watch(answers: CheckOutcome[], input: Partial<MonitorInput> = {}) {
+  async function watch(answers: CheckOutcome[], input: Partial<HttpMonitorInput> = {}) {
     const created = await createMonitor(
       testDb.db,
       {

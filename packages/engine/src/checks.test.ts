@@ -5,6 +5,7 @@ import {
   type CheckOutcome,
   type CheckRequest,
   createMonitor,
+  type HttpCheckRequest,
   listChecks,
   listMonitors,
   runTick,
@@ -167,7 +168,7 @@ describe("checking monitors on a tick", () => {
     );
     await createMonitor(testDb.db, { url: "https://fine.example" }, { now: at("10:00:01") });
     const network = fakeNetwork((request) => {
-      if (request.url.includes("broken")) throw new Error("socket exploded");
+      if ((request as HttpCheckRequest).url.includes("broken")) throw new Error("socket exploded");
       return up;
     });
 
@@ -199,7 +200,9 @@ describe("checking monitors on a tick", () => {
 
     await Promise.all([tick(), tick(), tick()]);
 
-    expect(network.requests.map((request) => request.url).sort()).toEqual(urls);
+    expect(network.requests.map((request) => (request as HttpCheckRequest).url).sort()).toEqual(
+      urls,
+    );
   });
 
   it("reports how many checks the tick ran", async () => {
