@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { monitorLimits } from "../../limits";
+import type { MonitorFormState } from "../../new/form-data";
 import { MonitorForm } from "../../new/monitor-form";
 import { saveMonitor } from "../actions";
 
@@ -27,6 +28,24 @@ async function readMonitor(monitorId: string): Promise<Monitor | null | "unreach
   } catch (error) {
     console.error("Could not read the monitor:", error);
     return "unreachable";
+  }
+}
+
+/** What the fields that say where to look start with. A connection string is never sent back: its field starts blank. */
+function targetValues(monitor: Monitor): MonitorFormState["values"] {
+  switch (monitor.type) {
+    case "http":
+      return {
+        url: monitor.url,
+        acceptedStatusCodes: monitor.acceptedStatusCodes,
+        expectedText: monitor.expectedText ?? "",
+        certExpiryDays: String(monitor.certExpiryDays),
+      };
+    case "tcp":
+      return { host: monitor.host, port: String(monitor.port) };
+    case "postgres":
+    case "redis":
+      return {};
   }
 }
 
@@ -56,14 +75,7 @@ export default async function EditMonitorPage(props: { params: Promise<{ id: str
             action={saveMonitor.bind(null, id)}
             type={monitor.type}
             values={{
-              ...(monitor.type === "tcp"
-                ? { host: monitor.host, port: String(monitor.port) }
-                : {
-                    url: monitor.url,
-                    acceptedStatusCodes: monitor.acceptedStatusCodes,
-                    expectedText: monitor.expectedText ?? "",
-                    certExpiryDays: String(monitor.certExpiryDays),
-                  }),
+              ...targetValues(monitor),
               name: monitor.name,
               intervalSeconds: String(monitor.intervalSeconds),
               timeoutSeconds: String(monitor.timeoutSeconds),

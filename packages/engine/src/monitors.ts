@@ -1,11 +1,20 @@
 import { isIP } from "node:net";
 import { type Database, schema } from "@vigia/db";
-import { attachChannels } from "@vigia/notify";
+import { attachChannels, seal } from "@vigia/notify";
 import { and, asc, eq } from "drizzle-orm";
-import { addressOf, type CheckRunner, checkRequestFor, hostAndPort, runCheck } from "./check";
+import {
+  addressOf,
+  type CheckRunner,
+  checkRequestFor,
+  hostAndPort,
+  openConnection,
+  runCheck,
+  targetOf,
+} from "./check";
 import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
+import { readPostgresConnection } from "./postgres";
 
 /** The worker ticks every few seconds, so anything shorter would not be honoured. */
 export const MIN_INTERVAL_SECONDS = 30;
@@ -59,7 +68,18 @@ export type TcpMonitorInput = CommonMonitorInput & {
   port: number;
 };
 
-export type MonitorInput = HttpMonitorInput | TcpMonitorInput;
+/** A Postgres or a Redis monitor: up while the database lets Vigía in and answers. */
+export type DatabaseMonitorInput = CommonMonitorInput & {
+  type: "postgres" | "redis";
+  /**
+   * Where the database is and how to sign in, such as
+   * `postgres://user:password@host:5432/database` or `redis://:password@host:6379`.
+   * Stored encrypted. Left blank when changing a monitor, the saved one stays.
+   */
+  connectionString?: string;
+};
+
+export type MonitorInput = HttpMonitorInput | TcpMonitorInput | DatabaseMonitorInput;
 
 type FieldsOf<Input> = Input extends unknown ? Exclude<keyof Input, "type" | "channelIds"> : never;
 
@@ -72,7 +92,10 @@ export type CreateMonitorResult = { ok: true; id: string } | { ok: false; invali
 type MonitorBase = {
   id: string;
   name: string;
-  /** Where it points, as one line: the URL, or `tcp://host:port`. */
+  /**
+   * Where it points, as one line that is safe to show: the URL, `tcp://host:port`,
+   * or a connection string without its password.
+   */
   address: string;
   intervalSeconds: number;
   timeoutSeconds: number;
@@ -94,7 +117,10 @@ export type HttpMonitor = MonitorBase & {
 
 export type TcpMonitor = MonitorBase & { type: "tcp"; host: string; port: number };
 
-export type Monitor = HttpMonitor | TcpMonitor;
+/** Its connection string is never handed out: `address` is all there is to show. */
+export type DatabaseMonitor = MonitorBase & { type: "postgres" | "redis" };
+
+export type Monitor = HttpMonitor | TcpMonitor | DatabaseMonitor;
 
 export type Check = {
   status: schema.CheckStatus;
@@ -190,12 +216,59 @@ function parseTcpTarget(input: TcpMonitorInput): ParsedTarget {
   };
 }
 
+/** How a connection string of each type may start. */
+const CONNECTION_PROTOCOLS = {
+  postgres: ["postgres:", "postgresql:"],
+  redis: ["redis:", "rediss:"],
+};
+
+/** Whether the options of a Postgres connection string are ones the check understands. */
+function canReadPostgresConnection(connectionString: string): boolean {
+  try {
+    readPostgresConnection(connectionString);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseDatabaseTarget(input: DatabaseMonitorInput): ParsedTarget {
+  const text = input.connectionString?.trim() ?? "";
+  const url = text.length <= MAX_URL_LENGTH && URL.canParse(text) ? new URL(text) : null;
+  const known =
+    url !== null &&
+    CONNECTION_PROTOCOLS[input.type].includes(url.protocol) &&
+    url.hostname !== "" &&
+    // Refused now, where it can be fixed, not on every check.
+    (input.type !== "postgres" || canReadPostgresConnection(text))
+      ? url
+      : null;
+  return {
+    // Sealed as it was typed: the password in it is never stored in the clear.
+    target: known && { type: input.type, config: { sealed: seal(text) } },
+    defaultName: known?.host ?? "",
+    certExpiryDays: monitorDefaults.certExpiryDays,
+    invalid: known ? [] : ["connectionString"],
+  };
+}
+
+function parseTarget(input: MonitorInput): ParsedTarget {
+  switch (input.type) {
+    case "tcp":
+      return parseTcpTarget(input);
+    case "postgres":
+    case "redis":
+      return parseDatabaseTarget(input);
+    default:
+      return parseHttpTarget(input);
+  }
+}
+
 /** Fills in the defaults and checks every field. Whatever is left blank gets its default. */
 function parseMonitorInput(
   input: MonitorInput,
 ): { ok: true; monitor: ParsedMonitor } | { ok: false; invalid: MonitorField[] } {
-  const { target, defaultName, certExpiryDays, invalid } =
-    input.type === "tcp" ? parseTcpTarget(input) : parseHttpTarget(input);
+  const { target, defaultName, certExpiryDays, invalid } = parseTarget(input);
   const name = input.name?.trim() || defaultName;
   const intervalSeconds = input.intervalSeconds ?? monitorDefaults.intervalSeconds;
   const timeoutSeconds = input.timeoutSeconds ?? monitorDefaults.timeoutSeconds;
@@ -236,6 +309,7 @@ const FIELD_ORDER: MonitorField[] = [
   "url",
   "host",
   "port",
+  "connectionString",
   "name",
   "intervalSeconds",
   "timeoutSeconds",
@@ -287,7 +361,7 @@ export async function updateMonitor(
   options: { now?: Date } = {},
 ): Promise<UpdateMonitorResult> {
   const now = options.now ?? new Date();
-  const parsed = parseMonitorInput(input);
+  const parsed = parseMonitorInput(await withSavedConnection(db, monitorId, input));
   if (!parsed.ok) return parsed;
   if (!isMonitorId(monitorId)) return { ok: false, notFound: true };
 
@@ -323,13 +397,46 @@ export type TestMonitorResult =
  */
 export async function testMonitor(
   input: MonitorInput,
-  options: { now?: Date; runCheck?: CheckRunner } = {},
+  options: {
+    now?: Date;
+    runCheck?: CheckRunner;
+    /** The monitor being changed, so a connection string left blank is the one it has saved. */
+    saved?: { db: Database; monitorId: string };
+  } = {},
 ): Promise<TestMonitorResult> {
-  const parsed = parseMonitorInput(input);
+  const { saved } = options;
+  const parsed = parseMonitorInput(
+    saved ? await withSavedConnection(saved.db, saved.monitorId, input) : input,
+  );
   if (!parsed.ok) return parsed;
 
-  const outcome = await runSafely(options.runCheck ?? runCheck, checkRequestFor(parsed.monitor));
+  const outcome = await runSafely(options.runCheck ?? runCheck, () =>
+    checkRequestFor(parsed.monitor),
+  );
   return { ok: true, check: judge(parsed.monitor, outcome, options.now ?? new Date()) };
+}
+
+/**
+ * A connection string is never shown back, so the form that changes a monitor
+ * sends it blank unless it is typed again. Blank, it is the one the monitor
+ * has saved, as long as the monitor is still of that type and it can be read.
+ */
+async function withSavedConnection(
+  db: Database,
+  monitorId: string,
+  input: MonitorInput,
+): Promise<MonitorInput> {
+  if (input.type !== "postgres" && input.type !== "redis") return input;
+  if (input.connectionString?.trim() || !isMonitorId(monitorId)) return input;
+
+  const [row] = await db
+    .select({ type: schema.monitors.type, config: schema.monitors.config })
+    .from(schema.monitors)
+    .where(eq(schema.monitors.id, monitorId));
+  const target = row && targetOf(row);
+  if (!target || target.type !== input.type) return input;
+  const connectionString = openConnection(target.config as schema.SealedMonitorConfig);
+  return connectionString === null ? input : { ...input, connectionString };
 }
 
 const MONITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -355,13 +462,15 @@ function toMonitor(row: MonitorRow): Monitor {
     lastLatencyMs: row.lastLatencyMs,
     lastMessage: row.lastMessage,
   };
-  // The two columns are written together, so the type says which settings these are.
-  const target = { type: row.type, config: row.config } as schema.MonitorTarget;
+  const target = targetOf(row);
   switch (target.type) {
     case "http":
       return { ...base, type: "http", ...target.config, certExpiryDays: row.certExpiryDays };
     case "tcp":
       return { ...base, type: "tcp", ...target.config };
+    case "postgres":
+    case "redis":
+      return { ...base, type: target.type };
   }
 }
 

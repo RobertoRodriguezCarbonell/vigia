@@ -6,6 +6,8 @@ const DEFAULT_URL = "postgres://vigia:vigia@localhost:5432/vigia";
 
 export type TestDatabase = {
   db: Database;
+  /** Where the throwaway database is, for whatever connects to it on its own. */
+  url: string;
   /** Drops the throwaway database. Call it when the test file finishes. */
   destroy: () => Promise<void>;
 };
@@ -43,6 +45,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
 
   return {
     db: handle.db,
+    url: url.toString(),
     destroy: async () => {
       await handle.close();
       await drop();

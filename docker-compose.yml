@@ -8,7 +8,8 @@ x-app: &app
   restart: unless-stopped
   environment:
     DATABASE_URL: postgres://vigia:${POSTGRES_PASSWORD:-vigia}@postgres:5432/vigia
-    # The worker needs it too: it opens the stored settings of the channels to notify.
+    # The worker needs it too: it opens the stored settings of the channels to
+    # notify, and the connection strings of the databases to check.
     VIGIA_SECRET: ${VIGIA_SECRET:-}
   depends_on:
     postgres:
@@ -32,6 +33,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Only for the test suite, which checks the Redis monitor against a real one.
+  # Not started by `docker compose up`: docker compose --profile test up -d redis
+  redis:
+    image: redis:8-alpine
+    profiles: ["test"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
 
   web:
     <<: *app

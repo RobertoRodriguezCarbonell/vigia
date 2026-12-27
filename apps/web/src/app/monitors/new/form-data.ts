@@ -1,6 +1,6 @@
 import type { MonitorField, MonitorInput } from "@vigia/engine";
 
-export const monitorTypes = ["http", "tcp"] as const;
+export const monitorTypes = ["http", "tcp", "postgres", "redis"] as const;
 export type MonitorType = (typeof monitorTypes)[number];
 
 export const monitorFields = [
@@ -8,6 +8,7 @@ export const monitorFields = [
   "url",
   "host",
   "port",
+  "connectionString",
   "intervalSeconds",
   "timeoutSeconds",
   "acceptedStatusCodes",
@@ -16,6 +17,9 @@ export const monitorFields = [
   "slowThresholdMs",
   "certExpiryDays",
 ] as const satisfies MonitorField[];
+
+/** Never sent back to the browser after an attempt: the form keeps what was typed on its own. */
+const SECRET_FIELDS: readonly MonitorField[] = ["connectionString"];
 
 /** What the form shows after a failed attempt: what was typed, and what was wrong with it. */
 export type MonitorFormState = {
@@ -36,16 +40,24 @@ export function isTest(formData: FormData): boolean {
 
 /** What the form says the monitor checks. HTTP unless it says otherwise. */
 export function readType(formData: FormData): MonitorType {
-  return formData.get("type") === "tcp" ? "tcp" : "http";
+  const type = formData.get("type");
+  return monitorTypes.find((known) => known === type) ?? "http";
 }
 
 /** The text typed in each field, exactly as submitted. */
-export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
+function readFields(formData: FormData): Partial<Record<MonitorField, string>> {
   const values: Partial<Record<MonitorField, string>> = {};
   for (const field of monitorFields) {
     const value = formData.get(field);
     if (typeof value === "string") values[field] = value;
   }
+  return values;
+}
+
+/** What was typed, to show it again. A connection string is left out: it holds a password. */
+export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
+  const values = readFields(formData);
+  for (const field of SECRET_FIELDS) delete values[field];
   return values;
 }
 
@@ -56,7 +68,7 @@ export function readChannelIds(formData: FormData): string[] {
 
 /** Turns the submitted form into a monitor. Blank fields are left out so the defaults apply. */
 export function readMonitorForm(formData: FormData): MonitorInput {
-  const values = readFormValues(formData);
+  const values = readFields(formData);
   const text = (field: MonitorField) => values[field]?.trim() || undefined;
   const number = (field: MonitorField) => {
     const typed = text(field);
@@ -70,10 +82,15 @@ export function readMonitorForm(formData: FormData): MonitorInput {
     retries: number("retries"),
     slowThresholdMs: number("slowThresholdMs"),
   };
-  // The fields of the other type may come along, hidden or stale: they are not read.
+  // The fields of the other types may come along, hidden or stale: they are not read.
+  const type = readType(formData);
   let input: MonitorInput;
   let optional: Record<string, string | number | undefined>;
-  if (readType(formData) === "tcp") {
+  if (type === "postgres" || type === "redis") {
+    // Blank is left out: when changing a monitor, it means the saved one stays.
+    input = { type };
+    optional = { ...common, connectionString: text("connectionString") };
+  } else if (type === "tcp") {
     // A blank port is kept as not a number, so it is reported as invalid.
     input = { type: "tcp", host: text("host") ?? "", port: number("port") ?? Number.NaN };
     optional = common;

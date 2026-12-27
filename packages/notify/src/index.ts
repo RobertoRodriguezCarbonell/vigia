@@ -31,3 +31,4 @@ export {
   type TestResult,
 } from "./deliveries";
 export { MAX_EMAIL_RECIPIENTS } from "./email";
+export { open, seal } from "./secrets";

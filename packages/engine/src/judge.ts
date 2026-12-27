@@ -18,13 +18,16 @@ export type CheckVerdict = {
   message: string;
 };
 
-/** Runs one check. A check that throws is a failed check, not a failure of whoever asked for it. */
+/**
+ * Runs one check. A check that throws is a failed check, not a failure of
+ * whoever asked for it, and so is a request that cannot even be put together.
+ */
 export async function runSafely(
   runCheck: CheckRunner,
-  request: CheckRequest,
+  request: () => CheckRequest,
 ): Promise<CheckOutcome> {
   try {
-    return await runCheck(request);
+    return await runCheck(request());
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { status: "down", latencyMs: null, message };

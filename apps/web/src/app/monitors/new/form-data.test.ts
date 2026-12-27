@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readMonitorForm } from "./form-data";
+import { readFormValues, readMonitorForm } from "./form-data";
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -112,6 +112,45 @@ describe("reading the new monitor form", () => {
 
       expect(input).toMatchObject({ type: "tcp", host: "" });
       expect("port" in input && input.port).toBeNaN();
+    });
+  });
+
+  describe("for a Postgres or a Redis monitor", () => {
+    it("reads the connection string, with what every monitor has", () => {
+      const input = readMonitorForm(
+        form({
+          type: "postgres",
+          connectionString: " postgres://shop:secret@db.example.com/shop ",
+          name: "Database",
+          timeoutSeconds: "5",
+        }),
+      );
+
+      expect(input).toEqual({
+        type: "postgres",
+        connectionString: "postgres://shop:secret@db.example.com/shop",
+        name: "Database",
+        timeoutSeconds: 5,
+      });
+    });
+
+    it("does not hand the connection string back to be shown again", () => {
+      const data = form({
+        type: "postgres",
+        connectionString: "postgres://shop:secret@db.example.com/shop",
+        name: "Database",
+      });
+
+      expect(readFormValues(data)).toEqual({ name: "Database" });
+      expect(JSON.stringify(readFormValues(data))).not.toContain("secret");
+    });
+
+    it("leaves a blank connection string out, so the saved one can stay", () => {
+      const input = readMonitorForm(
+        form({ type: "redis", connectionString: " ", url: "https://example.com", port: "6379" }),
+      );
+
+      expect(input).toEqual({ type: "redis" });
     });
   });
 

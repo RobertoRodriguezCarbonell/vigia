@@ -18,7 +18,7 @@ export async function saveMonitor(
   formData: FormData,
 ): Promise<MonitorFormState> {
   await requireAdmin();
-  if (isTest(formData)) return trySettings(formData);
+  if (isTest(formData)) return trySettings(formData, monitorId);
   const state = { values: readFormValues(formData), channelIds: [], invalid: [] };
   const db = getDb();
   if (!db) return { ...state, notSaved: true };
