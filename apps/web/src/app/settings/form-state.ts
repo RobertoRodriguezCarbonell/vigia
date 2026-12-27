@@ -5,3 +5,9 @@ export type SettingsFormState = {
   defaultLocale: Locale | null;
   outcome: "untouched" | "saved" | "notSaved";
 };
+
+export type RetentionFormState = {
+  /** The number of days as typed in the form. */
+  retentionDays: string;
+  outcome: "untouched" | "saved" | "invalid" | "notSaved";
+};

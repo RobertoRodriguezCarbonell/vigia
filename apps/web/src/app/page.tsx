@@ -1,10 +1,18 @@
-import { getEngineStatus, listMonitors, type Monitor } from "@vigia/engine";
+import {
+  getEngineStatus,
+  listMonitors,
+  listUptime,
+  type Monitor,
+  type Uptime,
+  uptimePeriods,
+} from "@vigia/engine";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { largestUnit, roundDownAvailability } from "@/lib/figures";
 
 // Always rendered per request: it shows live status.
 export const dynamic = "force-dynamic";
@@ -13,14 +21,25 @@ const REFRESH_EVERY_MS = 5_000;
 
 type Installation =
   | { database: "unreachable" }
-  | { database: "connected"; lastTickAt: Date | null; monitors: Monitor[] };
+  | {
+      database: "connected";
+      lastTickAt: Date | null;
+      monitors: Monitor[];
+      uptime: Map<string, Uptime>;
+      now: Date;
+    };
 
 async function readInstallation(): Promise<Installation> {
   const db = getDb();
   if (!db) return { database: "unreachable" };
   try {
-    const [{ lastTickAt }, monitors] = await Promise.all([getEngineStatus(db), listMonitors(db)]);
-    return { database: "connected", lastTickAt, monitors };
+    const now = new Date();
+    const [{ lastTickAt }, monitors, uptime] = await Promise.all([
+      getEngineStatus(db),
+      listMonitors(db),
+      listUptime(db, { now }),
+    ]);
+    return { database: "connected", lastTickAt, monitors, uptime, now };
   } catch (error) {
     console.error("Could not read the installation status:", error);
     return { database: "unreachable" };
@@ -67,41 +86,88 @@ export default async function DashboardPage() {
         )}
         {connected && installation.monitors.length > 0 && (
           <ul className="divide-y divide-line border-y border-line">
-            {installation.monitors.map((monitor) => (
-              <li key={monitor.id} className="flex items-center justify-between gap-6 py-4">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate font-medium">{monitor.name}</span>
-                  <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
-                  <Link
-                    href={`/monitors/${monitor.id}/channels`}
-                    className="self-start text-sm text-muted underline transition-colors hover:text-ink"
-                  >
-                    {t("notifications")}
-                  </Link>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                  <span className="flex items-center gap-2 font-medium">
-                    <span
-                      aria-hidden
-                      className={`size-2 rounded-full ${toneClass[monitor.status]}`}
-                    />
-                    {t(`status.${monitor.status}`)}
-                  </span>
-                  <span className="text-sm text-muted">
-                    {monitor.lastCheckedAt
-                      ? [
-                          monitor.lastMessage,
-                          monitor.lastLatencyMs !== null &&
-                            t("latency", { ms: monitor.lastLatencyMs }),
-                          format.relativeTime(monitor.lastCheckedAt),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : t("firstCheckSoon")}
-                  </span>
-                </div>
-              </li>
-            ))}
+            {installation.monitors.map((monitor) => {
+              const uptime = installation.uptime.get(monitor.id);
+              const outageFree =
+                uptime?.noOutageSince &&
+                largestUnit(installation.now.getTime() - uptime.noOutageSince.getTime());
+              return (
+                <li key={monitor.id} className="flex flex-col gap-3 py-4">
+                  <div className="flex items-center justify-between gap-6">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate font-medium">{monitor.name}</span>
+                      <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
+                      <Link
+                        href={`/monitors/${monitor.id}/channels`}
+                        className="self-start text-sm text-muted underline transition-colors hover:text-ink"
+                      >
+                        {t("notifications")}
+                      </Link>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span
+                          aria-hidden
+                          className={`size-2 rounded-full ${toneClass[monitor.status]}`}
+                        />
+                        {t(`status.${monitor.status}`)}
+                      </span>
+                      <span className="text-sm text-muted">
+                        {monitor.lastCheckedAt
+                          ? [
+                              monitor.lastMessage,
+                              monitor.lastLatencyMs !== null &&
+                                t("latency", { ms: monitor.lastLatencyMs }),
+                              format.relativeTime(monitor.lastCheckedAt),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : t("firstCheckSoon")}
+                      </span>
+                      {outageFree && (
+                        <span className="text-sm text-muted">
+                          {t("withoutOutage", {
+                            duration: t(`duration.${outageFree.unit}`, {
+                              count: outageFree.count,
+                            }),
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {uptime && (
+                    <dl
+                      aria-label={t("availability.label")}
+                      className="grid grid-cols-4 gap-4 text-sm"
+                    >
+                      {uptimePeriods.map((period) => {
+                        const share = uptime.availability[period];
+                        return (
+                          <div key={period} className="flex flex-col gap-0.5">
+                            <dt className="text-muted">{t(`availability.${period}`)}</dt>
+                            <dd className="font-mono tabular-nums">
+                              {share === null ? (
+                                <>
+                                  <span aria-hidden className="text-muted">
+                                    —
+                                  </span>
+                                  <span className="sr-only">{t("availability.noData")}</span>
+                                </>
+                              ) : (
+                                format.number(roundDownAvailability(share), {
+                                  style: "percent",
+                                  maximumFractionDigits: 2,
+                                })
+                              )}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>
