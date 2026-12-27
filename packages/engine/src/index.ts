@@ -123,12 +123,17 @@ export async function runTick(db: Database, options: TickOptions): Promise<TickS
         continue;
       }
       const outcome = await checkWithRetries(runCheck, wait, timeLeftMs, monitor);
-      if (outcome) {
-        await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
-        summary.checked++;
-      } else {
+      if (!outcome) {
         await makeDueAgain(db, monitor.id, now);
         summary.postponed++;
+        continue;
+      }
+      try {
+        await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
+        summary.checked++;
+      } catch (error) {
+        // One result that cannot be saved does not stop the other monitors, nor the notifications.
+        console.error(`Could not save the check of monitor ${monitor.id}:`, error);
       }
     }
   });

@@ -1,6 +1,7 @@
 import { schema } from "@vigia/db";
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runDnsCheck } from "./dns";
 import {
   type CheckOutcome,
   type CheckRequest,
@@ -13,6 +14,7 @@ import {
   testMonitor,
   updateMonitor,
 } from "./index";
+import { startTestDnsServer } from "./testing-dns";
 
 const at = (time: string) => new Date(`2026-12-25T${time}Z`);
 
@@ -187,6 +189,30 @@ describe("DNS monitors", () => {
       "down",
       "up",
     ]);
+  });
+
+  it("saves what a record said even when it holds what cannot be stored", async () => {
+    const zone = await startTestDnsServer({
+      "example.com": { TXT: ["null\u0000 and escape\u001b inside"] },
+    });
+    const id = await create({ recordType: "TXT", expectedValue: "v=spf1 -all", retries: 0 });
+
+    try {
+      await runTick(testDb.db, {
+        source: "worker",
+        now: at("10:00:05"),
+        runCheck: (request) =>
+          runDnsCheck(request as Parameters<typeof runDnsCheck>[0], [zone.address]),
+      });
+    } finally {
+      await zone.close();
+    }
+
+    expect(await getMonitor(testDb.db, id)).toMatchObject({
+      status: "down",
+      lastMessage: "TXT record is null\ufffd and escape\ufffd inside, not v=spf1 -all",
+    });
+    expect(await listIncidents(testDb.db, id)).toHaveLength(1);
   });
 
   it("can be tried out before it is saved", async () => {

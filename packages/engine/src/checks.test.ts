@@ -215,4 +215,77 @@ describe("checking monitors on a tick", () => {
     expect(await tick()).toEqual({ checked: 2, postponed: 0 });
     expect(await tick()).toEqual({ checked: 0, postponed: 0 });
   });
+
+  it("stores a message without the control characters the other side put in it", async () => {
+    await createMonitor(
+      testDb.db,
+      { url: "https://example.com", retries: 0 },
+      { now: at("10:00:00") },
+    );
+    const network = fakeNetwork(() => ({
+      status: "down",
+      latencyMs: 12,
+      message: "TXT record is evil\u0000text\u001b[31m\r\nsecond line, not v=spf1 -all",
+    }));
+
+    await runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
+
+    const [monitor] = await listMonitors(testDb.db);
+    expect(monitor).toMatchObject({
+      status: "down",
+      lastMessage: "TXT record is evil\ufffdtext\ufffd[31m\ufffd\ufffdsecond line, not v=spf1 -all",
+    });
+  });
+
+  it("cuts a message that goes on and on", async () => {
+    await createMonitor(
+      testDb.db,
+      { url: "https://example.com", retries: 0 },
+      { now: at("10:00:00") },
+    );
+    const network = fakeNetwork(() => ({
+      status: "down",
+      latencyMs: 1,
+      message: "x".repeat(5000),
+    }));
+
+    await runTick(testDb.db, { source: "worker", now: at("10:00:05"), runCheck: network.runCheck });
+
+    const [monitor] = await listMonitors(testDb.db);
+    expect(monitor?.lastMessage).toHaveLength(501);
+  });
+
+  it("keeps going when one result cannot be saved", async () => {
+    await createMonitor(
+      testDb.db,
+      { url: "https://broken.example", retries: 0 },
+      { now: at("10:00:00") },
+    );
+    await createMonitor(testDb.db, { url: "https://fine.example" }, { now: at("10:00:01") });
+    const network = fakeNetwork((request) =>
+      // A time no column can hold.
+      (request as HttpCheckRequest).url.includes("broken")
+        ? { status: "up", latencyMs: Number.MAX_SAFE_INTEGER, message: "HTTP 200" }
+        : up,
+    );
+    const complaints: unknown[] = [];
+    const logged = console.error;
+    console.error = (...args: unknown[]) => complaints.push(args[0]);
+
+    let summary: Awaited<ReturnType<typeof runTick>>;
+    try {
+      summary = await runTick(testDb.db, {
+        source: "worker",
+        now: at("10:00:05"),
+        runCheck: network.runCheck,
+      });
+    } finally {
+      console.error = logged;
+    }
+
+    expect(summary).toEqual({ checked: 1, postponed: 0 });
+    const monitors = await listMonitors(testDb.db);
+    expect(monitors.map((monitor) => monitor.status)).toEqual(["pending", "up"]);
+    expect(complaints).toHaveLength(1);
+  });
 });

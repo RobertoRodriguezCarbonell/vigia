@@ -18,6 +18,7 @@ describe("the DNS check", () => {
           NS: ["ns1.shop.test", "ns2.shop.test"],
         },
         "www.shop.test": { CNAME: ["shop.test"] },
+        "odd.test": { TXT: ["bell\u0007 and null\u0000 inside"] },
         "busy.test": {
           A: ["192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4", "192.0.2.5", "192.0.2.6"],
         },
@@ -90,6 +91,12 @@ describe("the DNS check", () => {
       "A record is 192.0.2.1, 192.0.2.2, 192.0.2.3, 192.0.2.4, 192.0.2.5 and others, not 192.0.2.99",
     );
     expect(long.message.length).toBeLessThan(250);
+  });
+
+  it("compares a text as it is, whatever it holds", async () => {
+    const outcome = await check("odd.test", "TXT", "bell\u0007 and null\u0000 inside");
+
+    expect(outcome.status).toBe("up");
   });
 
   it("is down when the name does not exist", async () => {
