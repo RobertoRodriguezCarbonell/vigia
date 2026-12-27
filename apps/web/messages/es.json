@@ -21,7 +21,21 @@
     "engineNeverRan": "El motor todavía no se ha ejecutado",
     "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones.",
     "engineLastRan": "Última ejecución del motor {when}",
-    "notifications": "Avisos"
+    "notifications": "Avisos",
+    "availability": {
+      "label": "Disponibilidad",
+      "24h": "24 h",
+      "7d": "7 días",
+      "30d": "30 días",
+      "90d": "90 días",
+      "noData": "Sin datos"
+    },
+    "withoutOutage": "{duration} sin caídas",
+    "duration": {
+      "minutes": "{count, plural, =0 {Menos de un minuto} one {# minuto} other {# minutos}}",
+      "hours": "{count, plural, one {# hora} other {# horas}}",
+      "days": "{count, plural, one {# día} other {# días}}"
+    }
   },
   "NewMonitor": {
     "title": "Añadir un monitor",
@@ -100,6 +114,12 @@
       "label": "Idioma por defecto",
       "help": "El idioma de la aplicación y de las páginas públicas. Cualquiera puede elegir el suyo con el selector de idioma, y esa elección manda.",
       "unset": "Todavía no hay un idioma elegido: cada visitante ve el idioma de su navegador."
+    },
+    "dataTitle": "Datos",
+    "retentionDays": {
+      "label": "Conservar los resultados de las comprobaciones (días)",
+      "help": "Los resultados más antiguos se borran. Las cifras diarias con las que se calcula la disponibilidad se conservan siempre, así que las cifras a 30 y 90 días no dependen de esto.",
+      "error": "Escribe un número entero entre {minRetentionDays} y {maxRetentionDays}."
     },
     "save": "Guardar",
     "saving": "Guardando…",

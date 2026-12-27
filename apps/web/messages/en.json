@@ -21,7 +21,21 @@
     "engineNeverRan": "The engine has not run yet",
     "engineHelp": "Start the worker so checks can run.",
     "engineLastRan": "Engine last ran {when}",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "availability": {
+      "label": "Availability",
+      "24h": "24 h",
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days",
+      "noData": "No data"
+    },
+    "withoutOutage": "{duration} without an outage",
+    "duration": {
+      "minutes": "{count, plural, =0 {Less than a minute} one {# minute} other {# minutes}}",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "days": "{count, plural, one {# day} other {# days}}"
+    }
   },
   "NewMonitor": {
     "title": "Add a monitor",
@@ -100,6 +114,12 @@
       "label": "Default language",
       "help": "The language of the app and of public pages. Anyone can still pick their own with the language switcher, and that choice wins.",
       "unset": "No language chosen yet: each visitor sees the language of their browser."
+    },
+    "dataTitle": "Data",
+    "retentionDays": {
+      "label": "Keep check results for (days)",
+      "help": "Older results are deleted. The daily figures behind availability are kept for good, so the 30 and 90 day figures do not depend on this.",
+      "error": "Enter a whole number between {minRetentionDays} and {maxRetentionDays}."
     },
     "save": "Save",
     "saving": "Saving…",

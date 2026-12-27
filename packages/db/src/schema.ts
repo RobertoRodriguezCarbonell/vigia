@@ -3,6 +3,7 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -86,7 +87,33 @@ export const checkResults = pgTable(
     message: text("message").notNull(),
     checkedAt: timestamp("checked_at", { withTimezone: true, mode: "date" }).notNull(),
   },
-  (table) => [index("check_results_monitor_checked_at_idx").on(table.monitorId, table.checkedAt)],
+  (table) => [
+    index("check_results_monitor_checked_at_idx").on(table.monitorId, table.checkedAt),
+    // Aggregation and cleanup go through every monitor's results by age.
+    index("check_results_checked_at_idx").on(table.checkedAt),
+  ],
+);
+
+/**
+ * What a monitor's checks added up to on one day, in UTC. Kept without limit:
+ * it is what remains once the results themselves are deleted.
+ */
+export const dailyAggregates = pgTable(
+  "daily_aggregates",
+  {
+    monitorId: uuid("monitor_id")
+      .notNull()
+      .references(() => monitors.id, { onDelete: "cascade" }),
+    /** The UTC day, as YYYY-MM-DD. */
+    day: date("day", { mode: "string" }).notNull(),
+    checks: integer("checks").notNull(),
+    /** The checks that found the monitor down. Degraded ones are not failures. */
+    failures: integer("failures").notNull(),
+    /** Over the checks that got an answer. Null when none did. */
+    latencyAvgMs: integer("latency_avg_ms"),
+    latencyP95Ms: integer("latency_p95_ms"),
+  },
+  (table) => [primaryKey({ columns: [table.monitorId, table.day] })],
 );
 
 /** One row per confirmed outage: opened when a monitor goes down, closed when it stops being down. */
@@ -203,6 +230,10 @@ export const settings = pgTable(
     id: integer("id").primaryKey().default(1),
     /** Null until the admin picks one; visitors then get their browser's language. */
     defaultLocale: text("default_locale").$type<InstanceLocale>(),
+    /** How many days check results are kept before they are deleted. */
+    retentionDays: integer("retention_days").notNull().default(30),
+    /** When a tick last aggregated and cleaned up. A tick claims the next pass by moving this forward. */
+    maintenanceRanAt: timestamp("maintenance_ran_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],
 );

@@ -3,11 +3,13 @@ import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
 import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
 import { closeOpenIncident, openIncident } from "./incidents";
+import { runDueMaintenance } from "./maintenance";
 
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
 export { type Incident, listIncidents } from "./incidents";
 export * from "./monitors";
 export * from "./settings";
+export * from "./uptime";
 
 /** What triggered a tick. Only the long-running worker exists so far. */
 export type TickSource = "worker";
@@ -55,7 +57,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Runs one pass of the engine: records that it ran, checks every monitor that
  * is due, then sends the notifications that are waiting. A failed check is
  * retried before the monitor counts as down, so an outage is confirmed within
- * a single tick. Safe to run from several places at once.
+ * a single tick. Now and then it also adds up the finished days and deletes
+ * old results. Safe to run from several places at once.
  */
 export async function runTick(db: Database, options: TickOptions): Promise<TickSummary> {
   const now = options.now ?? new Date();
@@ -71,6 +74,8 @@ export async function runTick(db: Database, options: TickOptions): Promise<TickS
   });
   // After the checks, so a change found by this tick is announced by this tick.
   await deliverDueNotifications(db, { now });
+  // Last, so a cleanup that fails holds back neither checks nor notifications.
+  await runDueMaintenance(db, now);
   return { checked: claimed.length };
 }
 
