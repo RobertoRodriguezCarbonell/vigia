@@ -70,6 +70,54 @@ describe("reading the new channel form", () => {
     expect(JSON.stringify(values)).not.toContain("hunter2");
   });
 
+  it("reads a Discord, a Slack and a Telegram channel with their own settings", () => {
+    const discord = new FormData();
+    discord.set("type", "discord");
+    discord.set("webhookUrl", "https://discord.com/api/webhooks/123/abc");
+    discord.set("url", "https://stale.example.com");
+    const slack = new FormData();
+    slack.set("type", "slack");
+    slack.set("webhookUrl", "https://hooks.slack.com/services/T0/B0/xyz");
+    const telegram = new FormData();
+    telegram.set("type", "telegram");
+    telegram.set("name", "On-call");
+    telegram.set("botToken", "123456789:token");
+    telegram.set("chatId", "-100123");
+
+    expect(readChannelForm(discord)).toEqual({
+      type: "discord",
+      name: "",
+      config: { webhookUrl: "https://discord.com/api/webhooks/123/abc" },
+      monitorIds: [],
+    });
+    expect(readChannelForm(slack).config).toEqual({
+      webhookUrl: "https://hooks.slack.com/services/T0/B0/xyz",
+    });
+    expect(readChannelForm(telegram)).toEqual({
+      type: "telegram",
+      name: "On-call",
+      config: { botToken: "123456789:token", chatId: "-100123" },
+      monitorIds: [],
+    });
+  });
+
+  it("does not hand back what works as a password: a webhook's address, a bot's token", () => {
+    const discord = new FormData();
+    discord.set("type", "discord");
+    discord.set("name", "Alerts");
+    discord.set("webhookUrl", "https://discord.com/api/webhooks/123/secret-part");
+    const telegram = new FormData();
+    telegram.set("type", "telegram");
+    telegram.set("botToken", "123456789:secret-part");
+    telegram.set("chatId", "-100123");
+
+    expect(readChannelValues(discord)).toMatchObject({ type: "discord", name: "Alerts" });
+    expect(readChannelValues(telegram)).toMatchObject({ type: "telegram", chatId: "-100123" });
+    for (const data of [discord, telegram]) {
+      expect(JSON.stringify(readChannelValues(data))).not.toContain("secret-part");
+    }
+  });
+
   it("ignores anything that is not text among the ticked boxes", () => {
     const data = new FormData();
     data.append("monitorIds", "monitor-1");

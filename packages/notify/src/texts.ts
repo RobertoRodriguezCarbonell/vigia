@@ -77,6 +77,40 @@ export function describeNotification(
   return { headline, body };
 }
 
+/** What a chat message is made of, for each platform to lay out its own way. */
+export type NotificationParts = {
+  /** What sets the colour or the sign of the message. */
+  tone: schema.NotificationEvent;
+  /** One line that says it all. */
+  headline: string;
+  /** What the check said, or the text of a test. */
+  message: string;
+  /** Where the monitor points and when it happened. None for a test. */
+  details: { label: string; value: string }[];
+};
+
+/** A notification in pieces, in the language of the installation. */
+export function notificationParts(notification: Notification, locale: Locale): NotificationParts {
+  const t = texts[locale];
+  if (notification.event === "test") {
+    return { tone: "test", headline: t.testHeadline, message: notification.message, details: [] };
+  }
+  const when = new Intl.DateTimeFormat(t.dateLocale, {
+    dateStyle: "long",
+    timeStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(notification.occurredAt));
+  return {
+    tone: notification.event,
+    headline: t.headline[notification.event](notification.monitor.name),
+    message: notification.message,
+    details: [
+      { label: t.address, value: notification.monitor.url },
+      { label: t.when, value: when },
+    ],
+  };
+}
+
 /** What a channel is sent when the user asks it to prove it works. The monitor is made up. */
 export function testNotification(locale: Locale, now: Date): Notification {
   const t = texts[locale];

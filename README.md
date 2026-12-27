@@ -144,6 +144,26 @@ if the server asks for them, the sender and up to 20 recipients. Emails are
 written in the default language of the installation, set under **Settings**.
 "Delivered" means the mail server took the email.
 
+### Discord, Slack and Telegram
+
+Vigía can write to the chat you already use. The message is laid out the way
+each one does it: the change as a headline, what the check said, the monitor's
+address and when it happened, with a colour (Discord, Slack) or a sign
+(Telegram) for down, degraded and recovered.
+
+- **Discord:** in the channel's settings, under **Integrations**, create a
+  webhook and paste its address.
+- **Slack:** create an app for your workspace at <https://api.slack.com/apps>,
+  turn on **Incoming Webhooks**, add one for the channel and paste its address.
+- **Telegram:** create a bot with [@BotFather](https://t.me/BotFather) and
+  paste its token. Add the bot to the group or channel (or write to it once
+  yourself), and give the chat's number: those of groups and channels start
+  with `-`. A public channel can also be given as `@name`.
+
+A webhook's address and a bot's token work as passwords: whoever has one can
+write to that chat. They are stored encrypted like every channel's settings,
+and are not shown again.
+
 ### Webhook
 
 The call is a `POST` with this JSON:

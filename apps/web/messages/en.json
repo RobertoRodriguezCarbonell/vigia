@@ -445,9 +445,15 @@
       "label": "Kind of channel",
       "email": "Email",
       "webhook": "Webhook",
+      "discord": "Discord",
+      "slack": "Slack",
+      "telegram": "Telegram",
       "help": {
         "email": "Vigía sends an email through your mail server (SMTP). Any provider works.",
-        "webhook": "Vigía sends a POST request with the change as JSON to the address you give. An answer in the 200s counts as delivered."
+        "webhook": "Vigía sends a POST request with the change as JSON to the address you give. An answer in the 200s counts as delivered.",
+        "discord": "Vigía posts to a channel of your Discord server through a webhook. Create one in the channel's settings, under Integrations.",
+        "slack": "Vigía posts to a Slack channel through an incoming webhook. Create one for your workspace at api.slack.com/apps, under Incoming Webhooks.",
+        "telegram": "Vigía writes to a Telegram chat as a bot. Create the bot with @BotFather, then add it to the group or channel, or write to it once yourself."
       }
     },
     "fields": {
@@ -499,6 +505,21 @@
         "label": "Address",
         "help": "The full address that will receive the notifications, starting with http:// or https://.",
         "error": "Enter a full address starting with http:// or https://."
+      },
+      "webhookUrl": {
+        "label": "Webhook address",
+        "help": "As {platform, select, discord {Discord} other {Slack}} gave it. It works as a password: it is stored encrypted and not shown again.",
+        "error": "Enter the address of {platform, select, discord {a Discord webhook, starting with https://discord.com/api/webhooks/} other {a Slack incoming webhook, starting with https://hooks.slack.com/services/}}."
+      },
+      "botToken": {
+        "label": "Bot token",
+        "help": "The token @BotFather gave you for the bot. Stored encrypted. It is not shown again.",
+        "error": "Enter the bot's token as @BotFather gave it: a number, a colon and a long code."
+      },
+      "chatId": {
+        "label": "Chat",
+        "help": "The number of the chat, group or channel (those of groups and channels start with -), or the @name of a public channel.",
+        "error": "Enter the chat's number, such as -1001234567890, or the @name of a public channel."
       }
     },
     "monitors": {

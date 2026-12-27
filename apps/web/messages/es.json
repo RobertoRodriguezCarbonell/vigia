@@ -445,9 +445,15 @@
       "label": "Tipo de canal",
       "email": "Email",
       "webhook": "Webhook",
+      "discord": "Discord",
+      "slack": "Slack",
+      "telegram": "Telegram",
       "help": {
         "email": "Vigía envía un email a través de tu servidor de correo (SMTP). Sirve cualquier proveedor.",
-        "webhook": "Vigía envía una petición POST con el cambio en JSON a la dirección que indiques. Una respuesta 2xx cuenta como entregada."
+        "webhook": "Vigía envía una petición POST con el cambio en JSON a la dirección que indiques. Una respuesta 2xx cuenta como entregada.",
+        "discord": "Vigía publica en un canal de tu servidor de Discord mediante un webhook. Créalo en los ajustes del canal, en Integraciones.",
+        "slack": "Vigía publica en un canal de Slack mediante un webhook entrante. Créalo para tu espacio de trabajo en api.slack.com/apps, en Incoming Webhooks.",
+        "telegram": "Vigía escribe en un chat de Telegram como un bot. Crea el bot con @BotFather y después añádelo al grupo o canal, o escríbele tú una vez."
       }
     },
     "fields": {
@@ -499,6 +505,21 @@
         "label": "Dirección",
         "help": "La dirección completa que recibirá los avisos, empezando por http:// o https://.",
         "error": "Escribe una dirección completa que empiece por http:// o https://."
+      },
+      "webhookUrl": {
+        "label": "Dirección del webhook",
+        "help": "Tal como te la dio {platform, select, discord {Discord} other {Slack}}. Funciona como una contraseña: se guarda cifrada y no se vuelve a mostrar.",
+        "error": "Escribe la dirección de {platform, select, discord {un webhook de Discord, que empieza por https://discord.com/api/webhooks/} other {un webhook entrante de Slack, que empieza por https://hooks.slack.com/services/}}."
+      },
+      "botToken": {
+        "label": "Token del bot",
+        "help": "El token que te dio @BotFather para el bot. Se guarda cifrado. No se vuelve a mostrar.",
+        "error": "Escribe el token del bot tal como te lo dio @BotFather: un número, dos puntos y un código largo."
+      },
+      "chatId": {
+        "label": "Chat",
+        "help": "El número del chat, grupo o canal (los de grupos y canales empiezan por -), o el @nombre de un canal público.",
+        "error": "Escribe el número del chat, como -1001234567890, o el @nombre de un canal público."
       }
     },
     "monitors": {

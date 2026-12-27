@@ -1,4 +1,5 @@
 import type { ChannelAdapter } from "./adapter";
+import { postJson } from "./post";
 
 /** Where a webhook channel sends its notifications. */
 export type WebhookChannelConfig = {
@@ -9,9 +10,7 @@ const MAX_URL_LENGTH = 2000;
 
 /**
  * A generic webhook: the notification is posted as JSON to an address the
- * user chose. Any 2xx answer counts as delivered. Redirects are not followed:
- * a redirected POST usually arrives as a GET with no body, which would look
- * delivered without being so.
+ * user chose. Any 2xx answer counts as delivered.
  */
 export const webhookAdapter: ChannelAdapter<WebhookChannelConfig> = {
   readConfig(input) {
@@ -30,31 +29,9 @@ export const webhookAdapter: ChannelAdapter<WebhookChannelConfig> = {
   describe: (config) => config.url,
 
   async send(config, notification, { timeoutMs }) {
-    let response: Response;
-    try {
-      response = await fetch(config.url, {
-        method: "POST",
-        headers: { "content-type": "application/json", "user-agent": "Vigia" },
-        body: JSON.stringify(notification),
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === "TimeoutError") {
-        throw new Error(`No answer within ${timeoutMs} ms`);
-      }
-      throw new Error(describeFailure(error));
-    }
+    const response = await postJson(config.url, notification, timeoutMs);
     // Nothing in the body is needed; let the connection go.
     await response.body?.cancel();
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
   },
 };
-
-/** fetch hides the reason ("fetch failed") one level down. */
-function describeFailure(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  const cause = error.cause;
-  if (cause instanceof Error && cause.message) return cause.message;
-  return error.message;
-}

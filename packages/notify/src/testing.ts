@@ -9,8 +9,8 @@ export type ReceivedCall = {
   body: unknown;
 };
 
-/** An HTTP status to answer with, or `"hang"` to never answer. */
-export type ScriptedAnswer = number | "hang";
+/** An HTTP status to answer with, alone or with a body, or `"hang"` to never answer. */
+export type ScriptedAnswer = number | "hang" | { status: number; body: string };
 
 export type FakeReceiver = {
   /** Where to send notifications. */
@@ -48,8 +48,13 @@ export async function startFakeReceiver(): Promise<FakeReceiver> {
         headers: request.headers,
         body,
       });
-      const answer = script.length > 1 ? script.shift() : script[0];
-      if (answer === "hang") return;
+      const scripted = script.length > 1 ? script.shift() : script[0];
+      if (scripted === "hang") return;
+      if (typeof scripted === "object") {
+        response.writeHead(scripted.status).end(scripted.body);
+        return;
+      }
+      const answer = scripted;
       if (answer !== undefined && answer >= 300 && answer < 400) {
         response.writeHead(answer, { location: "/elsewhere" }).end();
       } else {

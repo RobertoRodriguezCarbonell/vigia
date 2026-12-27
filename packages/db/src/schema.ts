@@ -201,7 +201,7 @@ export const incidents = pgTable(
   ],
 );
 
-export type ChannelType = "webhook" | "email";
+export type ChannelType = "webhook" | "email" | "discord" | "slack" | "telegram";
 
 /** Somewhere notifications are sent. Each type has its own adapter in `@vigia/notify`. */
 export const notificationChannels = pgTable("notification_channels", {

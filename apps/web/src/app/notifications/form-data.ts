@@ -4,18 +4,28 @@ type ChannelType = ChannelInput["type"];
 
 /** The settings each kind of channel asks for, by the name of their field. */
 const settingsOf = {
-  webhook: ["url"],
   email: ["host", "port", "security", "username", "password", "from", "to"],
+  webhook: ["url"],
+  discord: ["webhookUrl"],
+  slack: ["webhookUrl"],
+  telegram: ["botToken", "chatId"],
 } as const satisfies Record<ChannelType, readonly string[]>;
 
-/** Never sent back to the browser after an attempt: the user types it again. */
-const SECRET_SETTINGS: readonly string[] = ["password"];
+/** The kinds of channel, in the order the form offers them. */
+export const channelTypes = Object.keys(settingsOf) as ChannelType[];
+
+/**
+ * Never sent back to the browser after an attempt: the user types it again.
+ * The address of a chat webhook and the token of a bot work as passwords.
+ */
+const SECRET_SETTINGS = ["password", "webhookUrl", "botToken"] as const;
 
 type Setting = (typeof settingsOf)[ChannelType][number];
+export type SecretSetting = (typeof SECRET_SETTINGS)[number];
 
 /** What was typed in the new channel form, to show it again. Passwords are left out. */
 export type ChannelValues = { type: ChannelType; name: string } & Record<
-  Exclude<Setting, "password">,
+  Exclude<Setting, SecretSetting>,
   string
 >;
 
@@ -30,6 +40,7 @@ export const emptyChannelValues = (type: ChannelType): ChannelValues => ({
   username: "",
   from: "",
   to: "",
+  chatId: "",
 });
 
 /** What the new channel form shows after an attempt: what was typed, and how it went. */
@@ -64,7 +75,8 @@ const text = (formData: FormData, name: string) => {
 
 /** The kind of channel the form is about. Anything unknown counts as email, the first choice. */
 function readType(formData: FormData): ChannelType {
-  return text(formData, "type") === "webhook" ? "webhook" : "email";
+  const type = text(formData, "type");
+  return channelTypes.find((known) => known === type) ?? "email";
 }
 
 /** Turns the submitted form into a channel of the kind that was chosen. */
@@ -84,7 +96,9 @@ export function readChannelValues(formData: FormData): ChannelValues {
   const values = emptyChannelValues(type);
   values.name = text(formData, "name");
   for (const name of settingsOf[type]) {
-    if (!SECRET_SETTINGS.includes(name)) Object.assign(values, { [name]: text(formData, name) });
+    if (!(SECRET_SETTINGS as readonly string[]).includes(name)) {
+      Object.assign(values, { [name]: text(formData, name) });
+    }
   }
   return values;
 }
