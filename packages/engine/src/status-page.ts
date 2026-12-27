@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { type Database, schema } from "@vigia/db";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { addressNameOf } from "./check";
@@ -29,8 +30,8 @@ export type StatusPageSettings = {
   /** What the page calls the monitors that have a name of their own for it, by monitor id. */
   publicNames: Record<string, string>;
   /**
-   * The monitors that were given no name, and so are named after where they
-   * point. The page does not show them unless they get a public name.
+   * The monitors whose name says where they point, or reads as an address.
+   * The page does not show them unless they get a public name.
    */
   namedAfterAddress: string[];
 };
@@ -40,13 +41,37 @@ type NamedMonitor = Pick<
   "name" | "type" | "config" | "statusPageName"
 >;
 
-/** Whether a monitor's name is the one it got from where it points, for want of another. */
-const isNamedAfterAddress = (monitor: NamedMonitor) => monitor.name === addressNameOf(monitor);
+/**
+ * Whether a name reads as an address: a host name, a host and a port, an IP
+ * address or a URL. One word with a dot or a colon in the right place is
+ * enough; it does not have to be the address of anything.
+ */
+export function looksLikeAddress(name: string): boolean {
+  const text = name.trim();
+  if (text === "" || /\s/.test(text)) return false;
+  return (
+    isIP(text.replace(/^\[|\]$/g, "")) !== 0 ||
+    text.includes("://") ||
+    /:\d+$/.test(text) ||
+    /[\p{L}\p{N}]\.[\p{L}\p{N}]/u.test(text)
+  );
+}
+
+/**
+ * Whether a monitor's name says where it points, or may: it is the name a
+ * monitor gets for want of another, or it reads as an address. The second
+ * half does not depend on where the monitor points now, so it also catches
+ * the name left over from before an edit, and one whose settings cannot be
+ * read to compare with.
+ */
+const isNamedAfterAddress = (monitor: NamedMonitor) =>
+  looksLikeAddress(monitor.name) || monitor.name === addressNameOf(monitor);
 
 /**
  * What the page calls a monitor: its public name, or else its own. Null when
- * it has neither a public name nor a name that was chosen for it: where a
- * monitor points is not published.
+ * it has no public name and its own says, or may say, where it points: that
+ * is not published. A public name is taken as it is: the owner wrote it for
+ * the page.
  */
 function publicNameOf(monitor: NamedMonitor): string | null {
   if (monitor.statusPageName) return monitor.statusPageName;

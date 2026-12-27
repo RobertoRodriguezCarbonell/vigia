@@ -646,8 +646,8 @@
       "publicName": "Nombre público de {monitor}",
       "placeholder": "El mismo que el monitor: {monitor}",
       "placeholderRequired": "Necesario para mostrarlo",
-      "namedAfterAddress": "Este monitor no tiene nombre propio, así que se llama como la dirección a la que apunta. Ponle un nombre público para mostrarlo.",
-      "error": "Ponle un nombre público de hasta {maxPublicNameLength} caracteres: sin él, la página mostraría adónde apunta este monitor."
+      "namedAfterAddress": "El nombre de este monitor es, o parece, la dirección a la que apunta. Ponle un nombre público para mostrarlo.",
+      "error": "Ponle un nombre público de hasta {maxPublicNameLength} caracteres: su nombre es, o parece, la dirección a la que apunta, y la página no muestra eso."
     },
     "save": "Guardar",
     "saving": "Guardando…",

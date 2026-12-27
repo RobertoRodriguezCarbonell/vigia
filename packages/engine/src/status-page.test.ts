@@ -1,6 +1,7 @@
 import { schema } from "@vigia/db";
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CheckOutcome,
   createMonitor,
@@ -8,6 +9,7 @@ import {
   getStatusPageLogo,
   getStatusPageSettings,
   type HttpCheckRequest,
+  looksLikeAddress,
   pauseMonitor,
   runTick,
   saveStatusPage,
@@ -41,6 +43,8 @@ describe("the status page", () => {
     await testDb.db.delete(schema.statusPage);
     await testDb.db.delete(schema.settings);
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   afterAll(async () => {
     await testDb.destroy();
@@ -264,6 +268,85 @@ describe("the status page", () => {
       );
       expect(published).not.toContain("corp.example");
       expect((await getStatusPageSettings(testDb.db)).namedAfterAddress).toEqual([api]);
+    });
+
+    it("tells a name that reads as an address from one that does not", () => {
+      const addresses = [
+        "shop.example.com",
+        "db.corp.example:5432",
+        "localhost:3000",
+        "10.0.0.7",
+        "::1",
+        "[2001:db8::1]:443",
+        "https://shop.example.com/health",
+        "redis://cache",
+        "münchen.example",
+      ];
+      const names = [
+        "Shop",
+        "API v2",
+        "Shop (EU)",
+        "db-prod-eu-2",
+        "Backup: nightly",
+        "v1.2 API",
+        "",
+      ];
+      for (const name of addresses) expect(looksLikeAddress(name), name).toBe(true);
+      for (const name of names) expect(looksLikeAddress(name), name).toBe(false);
+    });
+
+    it("leaves out a monitor that kept the name of an address it no longer points to", async () => {
+      const created = await createMonitor(
+        testDb.db,
+        { type: "tcp", host: "old-db.corp.example", port: 5432 },
+        { now: at("2026-12-20 09:00") },
+      );
+      if (!created.ok) throw new Error("Invalid monitor");
+      // The edit form sends the name back as it was: the address it used to have.
+      await updateMonitor(testDb.db, created.id, {
+        type: "tcp",
+        host: "new-db.corp.example",
+        port: 5432,
+        name: "old-db.corp.example:5432",
+      });
+
+      const refused = await publish([created.id]);
+
+      expect(refused).toEqual({ ok: false, invalid: [], monitorIds: [created.id] });
+      expect((await getStatusPageSettings(testDb.db)).namedAfterAddress).toEqual([created.id]);
+    });
+
+    it("leaves out a database monitor named after its host when its settings cannot be read", async () => {
+      const database = await unnamed({
+        type: "postgres",
+        connectionString: "postgres://shop:s3cret-word@db.corp.example:5432/shop",
+      });
+      await saveStatusPage(testDb.db, { enabled: true, name: "Acme status", monitorIds: [] });
+      // Listed behind the back of the check that saving makes.
+      await testDb.db
+        .update(schema.monitors)
+        .set({ onStatusPage: true })
+        .where(eq(schema.monitors.id, database));
+      vi.stubEnv("VIGIA_SECRET", "another-secret-of-at-least-32-characters");
+
+      const status = await getPublicStatus(testDb.db, { now: at("2026-12-25 10:00") });
+
+      expect(status?.services).toEqual([]);
+      expect((await getStatusPageSettings(testDb.db)).namedAfterAddress).toEqual([database]);
+    });
+
+    it("takes a public name as it is, even one that reads as an address: the owner wrote it", async () => {
+      const shop = await monitor("Shop");
+
+      const result = await saveStatusPage(testDb.db, {
+        enabled: true,
+        name: "Acme status",
+        monitorIds: [shop],
+        publicNames: { [shop]: "shop.example.com" },
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(await names()).toEqual(["shop.example.com"]);
     });
 
     it("does not list the outages of a monitor it leaves out", async () => {

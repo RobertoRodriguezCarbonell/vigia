@@ -211,7 +211,7 @@ test.describe
 
       await page.getByRole("checkbox", { name: sample.unnamed, exact: true }).check();
       await page.getByRole("button", { name: "Guardar" }).click();
-      await expect(page.getByText(/sin él, la página mostraría adónde apunta/)).toBeVisible();
+      await expect(page.getByText(/la página no muestra eso/)).toBeVisible();
 
       const visitor = await (await browser.newContext()).newPage();
       await visitor.goto("/status");

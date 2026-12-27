@@ -646,8 +646,8 @@
       "publicName": "Public name of {monitor}",
       "placeholder": "Same as the monitor: {monitor}",
       "placeholderRequired": "Needed to show it",
-      "namedAfterAddress": "This monitor has no name of its own, so it is named after where it points. Give it a public name to show it.",
-      "error": "Give it a public name of up to {maxPublicNameLength} characters: without one, the page would show where this monitor points."
+      "namedAfterAddress": "This monitor's name is, or reads as, where it points. Give it a public name to show it.",
+      "error": "Give it a public name of up to {maxPublicNameLength} characters: its own name is, or reads as, where it points, and the page does not show that."
     },
     "save": "Save",
     "saving": "Saving…",

@@ -131,7 +131,8 @@ Anyone can open it without signing in.
   one, a monitor appears under its own name.
 - It never shows where a monitor points or what its checks said, only whether
   the service works. A monitor you gave no name is named after where it
-  points, so it is not shown until it has a public name.
+  points, so it is not shown until it has a public name; nor is one whose
+  name reads as an address, such as `db.internal:5432`.
 - You can give the page a name and a logo: a PNG, JPEG, GIF or WebP image of
   up to 256 KB. The logo is kept in the database, so it works the same on
   Docker and on Vercel.
