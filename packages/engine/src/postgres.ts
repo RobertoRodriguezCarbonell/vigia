@@ -5,8 +5,10 @@ import type { CheckOutcome, PostgresCheckRequest } from "./check";
 /**
  * What a connection string says, read field by field. It is not handed to the
  * driver whole: the driver would also follow options such as `sslcert`, which
- * make it read files of the machine Vigía runs on. Of the options, only
- * `sslmode` is listened to.
+ * make it read files of the machine Vigía runs on. Of the options, only the
+ * ones that say whether to use TLS are listened to. Throws when one of those
+ * says something that is not understood: guessing could mean a password sent
+ * in the clear.
  */
 export function readPostgresConnection(connectionString: string): pg.ClientConfig {
   const url = new URL(connectionString);
@@ -17,22 +19,48 @@ export function readPostgresConnection(connectionString: string): pg.ClientConfi
     user: decodeURIComponent(url.username) || undefined,
     password: decodeURIComponent(url.password) || undefined,
     database: decodeURIComponent(url.pathname.slice(1)) || undefined,
-    ssl: sslFor(url.searchParams.get("sslmode")),
+    ssl: sslFor(url.searchParams),
   };
 }
 
-/** Plain unless the connection string asks for TLS, and then the certificate is checked unless it says not to. */
-function sslFor(sslmode: string | null): pg.ClientConfig["ssl"] {
+/** The options that only make sense over TLS. Their files are not read, but they do ask for it. */
+const TLS_ONLY_OPTIONS = ["sslcert", "sslkey", "sslrootcert"];
+
+/**
+ * Plain only when the connection string asks for nothing else, or says
+ * `sslmode=disable`. Anything that asks for TLS gets it with the certificate
+ * checked, `prefer` and `allow` included: falling back to a plain connection
+ * is not something to do quietly. Only `no-verify` skips the check.
+ */
+function sslFor(options: URLSearchParams): pg.ClientConfig["ssl"] {
+  const sslmode = options.get("sslmode");
   switch (sslmode) {
+    case "disable":
+      return false;
+    case "allow":
+    case "prefer":
     case "require":
     case "verify-ca":
     case "verify-full":
       return true;
     case "no-verify":
       return { rejectUnauthorized: false };
+    case null:
+      break;
     default:
-      return false;
+      throw new Error(`Unknown sslmode in the connection string: ${sslmode.slice(0, 50)}`);
   }
+
+  const ssl = options.get("ssl");
+  if (ssl !== null && !["true", "1", "false", "0"].includes(ssl)) {
+    throw new Error(`Unknown ssl option in the connection string: ${ssl.slice(0, 50)}`);
+  }
+  const wanted =
+    ssl === "true" ||
+    ssl === "1" ||
+    options.get("sslnegotiation") === "direct" ||
+    TLS_ONLY_OPTIONS.some((option) => options.has(option));
+  return wanted;
 }
 
 /**

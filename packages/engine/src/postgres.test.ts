@@ -138,14 +138,44 @@ describe("the Postgres check", () => {
       });
     });
 
-    it("uses TLS when sslmode asks for it, checking the certificate unless told not to", () => {
-      const ssl = (sslmode: string) =>
-        readPostgresConnection(`postgres://db.example.com/shop?sslmode=${sslmode}`).ssl;
+    const sslOf = (options: string) =>
+      readPostgresConnection(`postgres://db.example.com/shop${options}`).ssl;
 
-      expect(ssl("disable")).toBe(false);
-      expect(ssl("require")).toBe(true);
-      expect(ssl("verify-full")).toBe(true);
-      expect(ssl("no-verify")).toEqual({ rejectUnauthorized: false });
+    it("connects in the clear only when nothing asks for TLS, or sslmode says to", () => {
+      expect(sslOf("")).toBe(false);
+      expect(sslOf("?sslmode=disable")).toBe(false);
+      expect(sslOf("?ssl=false")).toBe(false);
+      expect(sslOf("?application_name=shop")).toBe(false);
+    });
+
+    it("uses TLS, checking the certificate, whenever something asks for it", () => {
+      const asking = [
+        "?sslmode=allow",
+        "?sslmode=prefer",
+        "?sslmode=require",
+        "?sslmode=verify-ca",
+        "?sslmode=verify-full",
+        "?ssl=true",
+        "?ssl=1",
+        "?sslnegotiation=direct",
+        "?sslrootcert=/etc/ssl/ca.pem",
+        "?sslcert=/etc/ssl/client.pem&sslkey=/etc/ssl/client.key",
+      ];
+      for (const options of asking) expect(sslOf(options), options).toBe(true);
+    });
+
+    it("skips the certificate check only when told to", () => {
+      expect(sslOf("?sslmode=no-verify")).toEqual({ rejectUnauthorized: false });
+    });
+
+    it("refuses what it does not understand, so nothing is sent in the clear by mistake", () => {
+      for (const options of ["?sslmode=Require", "?sslmode=", "?sslmode=tls", "?ssl=yes"]) {
+        expect(() => sslOf(options), options).toThrow(/^Unknown ssl/);
+      }
+    });
+
+    it("lets sslmode=disable win over what else is there, as it says so outright", () => {
+      expect(sslOf("?sslmode=disable&sslrootcert=/etc/ssl/ca.pem")).toBe(false);
     });
 
     it("does not follow options that would make it read files of this machine", () => {
@@ -166,6 +196,7 @@ describe("the Postgres check", () => {
     it("checks a database whose connection string carries such options without reading the files", async () => {
       const outcome = await check(
         connection((url) => {
+          url.searchParams.set("sslmode", "disable");
           url.searchParams.set("sslcert", "/no/such/file");
           url.searchParams.set("sslrootcert", "/no/such/file");
         }),

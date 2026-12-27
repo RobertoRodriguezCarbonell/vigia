@@ -139,6 +139,8 @@ describe("Postgres and Redis monitors", () => {
         ["postgres", "redis://cache.example.com"],
         ["postgres", "https://example.com"],
         ["postgres", "postgres:///shop"],
+        ["postgres", "postgres://db.example.com/shop?sslmode=sometimes"],
+        ["postgres", "postgres://db.example.com/shop?ssl=maybe"],
         ["redis", "postgres://db.example.com/shop"],
         ["redis", "cache.example.com:6379"],
       ] as const;

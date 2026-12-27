@@ -14,6 +14,7 @@ import {
 import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
+import { readPostgresConnection } from "./postgres";
 
 /** The worker ticks every few seconds, so anything shorter would not be honoured. */
 export const MIN_INTERVAL_SECONDS = 30;
@@ -221,11 +222,25 @@ const CONNECTION_PROTOCOLS = {
   redis: ["redis:", "rediss:"],
 };
 
+/** Whether the options of a Postgres connection string are ones the check understands. */
+function canReadPostgresConnection(connectionString: string): boolean {
+  try {
+    readPostgresConnection(connectionString);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function parseDatabaseTarget(input: DatabaseMonitorInput): ParsedTarget {
   const text = input.connectionString?.trim() ?? "";
   const url = text.length <= MAX_URL_LENGTH && URL.canParse(text) ? new URL(text) : null;
   const known =
-    url !== null && CONNECTION_PROTOCOLS[input.type].includes(url.protocol) && url.hostname !== ""
+    url !== null &&
+    CONNECTION_PROTOCOLS[input.type].includes(url.protocol) &&
+    url.hostname !== "" &&
+    // Refused now, where it can be fixed, not on every check.
+    (input.type !== "postgres" || canReadPostgresConnection(text))
       ? url
       : null;
   return {
