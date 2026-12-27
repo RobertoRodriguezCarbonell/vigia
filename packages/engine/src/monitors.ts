@@ -210,6 +210,8 @@ const MAX_PASSWORD_LENGTH = 500;
 function parseHttpUrl(text: string): URL | null {
   if (text.length > MAX_URL_LENGTH || !URL.canParse(text)) return null;
   const url = new URL(text);
+  // Written out, an address can be longer than it was typed: other alphabets take more room.
+  if (url.href.length > MAX_URL_LENGTH) return null;
   return url.protocol === "http:" || url.protocol === "https:" ? url : null;
 }
 
@@ -614,13 +616,15 @@ async function withSavedSecrets(
   if (target.type === "http") {
     const password = savedPasswordOf(target.config);
     if (password === null) return asIs;
-    const before = parseHttpUrl(withoutLogin(target.config.url).url);
+    // The saved address as it is: the limits on what may be typed are not for it.
+    const before = URL.canParse(target.config.url) ? new URL(target.config.url) : null;
     const now = parseHttpUrl((input as HttpMonitorInput).url.trim());
     const savedUsername =
       target.config.basicAuth?.username ?? withoutLogin(target.config.url).login?.username;
     const sameUser = (input as HttpMonitorInput).username?.trim() === savedUsername;
-    // An address that cannot be read is refused on its own account.
-    const sameSite = !before || !now || before.origin === now.origin;
+    // A new address that cannot be read is refused on its own account. A saved
+    // one that cannot be compared is not taken for the same site.
+    const sameSite = !now || (before !== null && before.origin === now.origin);
     // The password is that user's, on that site: for another of either, it is asked for again.
     if (!sameSite || !sameUser) return { input, retype: true };
     return { input: { ...(input as HttpMonitorInput), password }, retype: false };

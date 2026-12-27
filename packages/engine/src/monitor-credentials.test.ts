@@ -223,6 +223,52 @@ describe("an HTTP monitor that signs in", () => {
       ]);
     });
 
+    it("does not take a saved address it cannot compare for the same site", async () => {
+      const id = await signedIn();
+      // As no form would save it: an address that cannot be read back.
+      const [row] = await testDb.db
+        .select({ config: schema.monitors.config })
+        .from(schema.monitors)
+        .where(eq(schema.monitors.id, id));
+      await testDb.db
+        .update(schema.monitors)
+        .set({ config: { ...(row?.config as schema.HttpMonitorConfig), url: "not an address" } })
+        .where(eq(schema.monitors.id, id));
+
+      const result = await updateMonitor(testDb.db, id, {
+        url: "https://evil.example.net",
+        username: "ana",
+        password: "",
+      });
+
+      expect(result).toEqual({ ok: false, invalid: ["password"] });
+    });
+
+    it("compares a long address in another alphabet as it is saved, not as it was typed", async () => {
+      // Short as typed, long once written out: each letter takes six characters.
+      const path = "ñ".repeat(210);
+      const typed = `https://shop.example.com/${path}`;
+      const id = await create({ url: typed, username: "ana", password: "s3cret-word" });
+      expect((await read(id)).url.length).toBeGreaterThan(1000);
+
+      const kept = await updateMonitor(testDb.db, id, { url: typed, username: "ana" });
+      const moved = await updateMonitor(testDb.db, id, {
+        url: `https://evil.example.net/${path}`,
+        username: "ana",
+      });
+
+      expect(kept).toEqual({ ok: true });
+      expect(moved).toEqual({ ok: false, invalid: ["password"] });
+    });
+
+    it("refuses an address that is too long once it is written out", async () => {
+      const result = await createMonitor(testDb.db, {
+        url: `https://shop.example.com/${"ñ".repeat(400)}`,
+      });
+
+      expect(result).toEqual({ ok: false, invalid: ["url"] });
+    });
+
     it("asks for the password again when the username changes", async () => {
       const id = await signedIn();
 
