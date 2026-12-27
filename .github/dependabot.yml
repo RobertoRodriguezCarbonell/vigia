@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # The actions the workflows use, the ones pinned to a commit included.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
