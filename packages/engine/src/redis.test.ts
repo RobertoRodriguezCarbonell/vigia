@@ -125,6 +125,46 @@ describe("the Redis check", () => {
     expect(performance.now() - startedAt).toBeLessThan(2000);
   });
 
+  it("gives up on an answer that never ends, long before the timeout", async () => {
+    // Something that keeps talking without ever finishing a line.
+    const endless = createServer((socket) => {
+      accepted.push(socket);
+      socket.on("error", () => undefined);
+      const timer = setInterval(() => socket.write("x".repeat(8 * 1024)), 1);
+      socket.on("close", () => clearInterval(timer));
+    });
+    await new Promise<void>((resolve) => endless.listen(0, "127.0.0.1", resolve));
+    const startedAt = performance.now();
+
+    const outcome = await check(`redis://127.0.0.1:${(endless.address() as AddressInfo).port}`);
+    await new Promise((resolve) => endless.close(resolve));
+
+    expect(outcome).toEqual({
+      status: "down",
+      latencyMs: null,
+      message: "Connected, but the connection was lost (the answer was too long)",
+    });
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+  });
+
+  it("repeats only the start of a long refusal", async () => {
+    const wordy = createServer((socket) => {
+      accepted.push(socket);
+      socket.on("error", () => undefined);
+      socket.write(`-ERR ${"no ".repeat(2000)}\r\n`);
+      // It listens, so it notices when the other side hangs up.
+      socket.resume();
+    });
+    await new Promise<void>((resolve) => wordy.listen(0, "127.0.0.1", resolve));
+
+    const outcome = await check(`redis://127.0.0.1:${(wordy.address() as AddressInfo).port}`);
+    await new Promise((resolve) => wordy.close(resolve));
+
+    expect(outcome.status).toBe("down");
+    expect(outcome.message).toMatch(/^Redis refused: ERR no no /);
+    expect(outcome.message.length).toBeLessThan(250);
+  });
+
   it("is down when what answers is not Redis", async () => {
     const outcome = await check(`redis://127.0.0.1:${chattyPort}`);
 

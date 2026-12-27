@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readMonitorForm } from "./form-data";
+import { readFormValues, readMonitorForm } from "./form-data";
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -132,6 +132,17 @@ describe("reading the new monitor form", () => {
         name: "Database",
         timeoutSeconds: 5,
       });
+    });
+
+    it("does not hand the connection string back to be shown again", () => {
+      const data = form({
+        type: "postgres",
+        connectionString: "postgres://shop:secret@db.example.com/shop",
+        name: "Database",
+      });
+
+      expect(readFormValues(data)).toEqual({ name: "Database" });
+      expect(JSON.stringify(readFormValues(data))).not.toContain("secret");
     });
 
     it("leaves a blank connection string out, so the saved one can stay", () => {

@@ -18,6 +18,9 @@ export const monitorFields = [
   "certExpiryDays",
 ] as const satisfies MonitorField[];
 
+/** Never sent back to the browser after an attempt: the form keeps what was typed on its own. */
+const SECRET_FIELDS: readonly MonitorField[] = ["connectionString"];
+
 /** What the form shows after a failed attempt: what was typed, and what was wrong with it. */
 export type MonitorFormState = {
   values: Partial<Record<MonitorField, string>>;
@@ -42,12 +45,19 @@ export function readType(formData: FormData): MonitorType {
 }
 
 /** The text typed in each field, exactly as submitted. */
-export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
+function readFields(formData: FormData): Partial<Record<MonitorField, string>> {
   const values: Partial<Record<MonitorField, string>> = {};
   for (const field of monitorFields) {
     const value = formData.get(field);
     if (typeof value === "string") values[field] = value;
   }
+  return values;
+}
+
+/** What was typed, to show it again. A connection string is left out: it holds a password. */
+export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
+  const values = readFields(formData);
+  for (const field of SECRET_FIELDS) delete values[field];
   return values;
 }
 
@@ -58,7 +68,7 @@ export function readChannelIds(formData: FormData): string[] {
 
 /** Turns the submitted form into a monitor. Blank fields are left out so the defaults apply. */
 export function readMonitorForm(formData: FormData): MonitorInput {
-  const values = readFormValues(formData);
+  const values = readFields(formData);
   const text = (field: MonitorField) => values[field]?.trim() || undefined;
   const number = (field: MonitorField) => {
     const typed = text(field);

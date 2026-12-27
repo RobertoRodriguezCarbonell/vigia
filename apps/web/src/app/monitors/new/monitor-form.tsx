@@ -52,6 +52,8 @@ export function MonitorForm(props: {
   // Which button was pressed, so only that one says it is working.
   const [intent, setIntent] = useState<"save" | "test">("save");
   const [type, setType] = useState<MonitorType>(props.type ?? "http");
+  // Kept here, not sent back by the server after an attempt: it holds a password.
+  const [connectionString, setConnectionString] = useState("");
   const { limits, channels } = props;
   const http = type === "http";
   const database = type === "postgres" || type === "redis";
@@ -76,7 +78,8 @@ export function MonitorForm(props: {
         <input
           id={name}
           name={name}
-          defaultValue={state.values[name] ?? ""}
+          // A field that brings its own value keeps it itself; the rest start with what was typed.
+          defaultValue={input.value === undefined ? (state.values[name] ?? "") : undefined}
           aria-invalid={invalid}
           aria-describedby={`${name}-help`}
           className="rounded-md border border-line bg-transparent px-3 py-2 outline-none focus-visible:border-ink aria-invalid:border-down"
@@ -129,6 +132,8 @@ export function MonitorForm(props: {
         // Hidden as it is typed: it holds a password.
         field("connectionString", {
           type: "password",
+          value: connectionString,
+          onChange: (event) => setConnectionString(event.target.value),
           autoComplete: "off",
           spellCheck: false,
           placeholder: props.type ? undefined : example,

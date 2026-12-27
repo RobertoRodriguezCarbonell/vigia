@@ -1,5 +1,39 @@
+import { Socket } from "node:net";
 import pg from "pg";
 import type { CheckOutcome, PostgresCheckRequest } from "./check";
+
+/**
+ * What a connection string says, read field by field. It is not handed to the
+ * driver whole: the driver would also follow options such as `sslcert`, which
+ * make it read files of the machine Vigía runs on. Of the options, only
+ * `sslmode` is listened to.
+ */
+export function readPostgresConnection(connectionString: string): pg.ClientConfig {
+  const url = new URL(connectionString);
+  return {
+    // URL keeps the brackets around an IPv6 address; the socket does not want them.
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(url.port) || 5432,
+    user: decodeURIComponent(url.username) || undefined,
+    password: decodeURIComponent(url.password) || undefined,
+    database: decodeURIComponent(url.pathname.slice(1)) || undefined,
+    ssl: sslFor(url.searchParams.get("sslmode")),
+  };
+}
+
+/** Plain unless the connection string asks for TLS, and then the certificate is checked unless it says not to. */
+function sslFor(sslmode: string | null): pg.ClientConfig["ssl"] {
+  switch (sslmode) {
+    case "require":
+    case "verify-ca":
+    case "verify-full":
+      return true;
+    case "no-verify":
+      return { rejectUnauthorized: false };
+    default:
+      return false;
+  }
+}
 
 /**
  * Up when the database lets us in and answers a trivial query before the
@@ -8,16 +42,19 @@ import type { CheckOutcome, PostgresCheckRequest } from "./check";
  */
 export async function runPostgresCheck(request: PostgresCheckRequest): Promise<CheckOutcome> {
   const startedAt = performance.now();
-  const client = new pg.Client({
-    connectionString: request.url,
-    application_name: "vigia",
-  });
-  // A broken connection reports itself here too; the attempt already has its answer.
-  client.on("error", () => undefined);
-
   let connected = false;
   let deadline: NodeJS.Timeout | undefined;
+  let client: pg.Client | undefined;
+  // Ours, so it can be closed whatever the driver is in the middle of.
+  const socket = new Socket();
   const attempt = (async (): Promise<CheckOutcome> => {
+    client = new pg.Client({
+      ...readPostgresConnection(request.url),
+      application_name: "vigia",
+      stream: () => socket,
+    });
+    // A broken connection reports itself here too; the attempt already has its answer.
+    client.on("error", () => undefined);
     await client.connect();
     connected = true;
     await client.query("select 1");
@@ -50,12 +87,20 @@ export async function runPostgresCheck(request: PostgresCheckRequest): Promise<C
     );
   });
 
+  let outcome: CheckOutcome | undefined;
   try {
-    return await Promise.race([attempt, timedOut]);
+    outcome = await Promise.race([attempt, timedOut]);
+    return outcome;
   } finally {
     clearTimeout(deadline);
-    // Not waited for: a server that stopped answering would hold the check open.
-    client.end().catch(() => undefined);
+    if (outcome?.status === "up") {
+      // A goodbye, not waited for, and the socket closed for good if it is not answered.
+      client?.end().catch(() => undefined);
+      setTimeout(() => socket.destroy(), 1000).unref();
+    } else {
+      // No goodbye for a server that is not answering: it could hold the socket open.
+      socket.destroy();
+    }
   }
 }
 

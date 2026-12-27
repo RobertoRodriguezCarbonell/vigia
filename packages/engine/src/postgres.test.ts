@@ -2,7 +2,7 @@ import { type AddressInfo, createServer, type Server, type Socket } from "node:n
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCheck } from "./check";
-import { runPostgresCheck } from "./postgres";
+import { readPostgresConnection, runPostgresCheck } from "./postgres";
 
 describe("the Postgres check", () => {
   let testDb: TestDatabase;
@@ -19,6 +19,8 @@ describe("the Postgres check", () => {
     silent = createServer((socket) => {
       accepted.push(socket);
       socket.on("error", () => undefined);
+      // It listens, so it notices when the other side hangs up.
+      socket.resume();
     });
     await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
     silentPort = (silent.address() as AddressInfo).port;
@@ -105,5 +107,71 @@ describe("the Postgres check", () => {
       message: "No connection within 0.3 s",
     });
     expect(performance.now() - startedAt).toBeLessThan(2000);
+    // The connection is closed, not left open on a server that says nothing.
+    const abandoned = accepted.at(-1) as Socket;
+    if (!abandoned.destroyed) await new Promise((resolve) => abandoned.once("close", resolve));
+    expect(abandoned.destroyed).toBe(true);
+  });
+
+  describe("reading the connection string", () => {
+    it("takes who connects and where, decoded", () => {
+      expect(
+        readPostgresConnection("postgres://shop%40eu:p%40ss%2Fword@db.example.com:6543/shop%20db"),
+      ).toEqual({
+        host: "db.example.com",
+        port: 6543,
+        user: "shop@eu",
+        password: "p@ss/word",
+        database: "shop db",
+        ssl: false,
+      });
+    });
+
+    it("leaves out what is not there, so the driver's defaults apply", () => {
+      expect(readPostgresConnection("postgresql://[::1]")).toEqual({
+        host: "::1",
+        port: 5432,
+        user: undefined,
+        password: undefined,
+        database: undefined,
+        ssl: false,
+      });
+    });
+
+    it("uses TLS when sslmode asks for it, checking the certificate unless told not to", () => {
+      const ssl = (sslmode: string) =>
+        readPostgresConnection(`postgres://db.example.com/shop?sslmode=${sslmode}`).ssl;
+
+      expect(ssl("disable")).toBe(false);
+      expect(ssl("require")).toBe(true);
+      expect(ssl("verify-full")).toBe(true);
+      expect(ssl("no-verify")).toEqual({ rejectUnauthorized: false });
+    });
+
+    it("does not follow options that would make it read files of this machine", () => {
+      const config = readPostgresConnection(
+        "postgres://db.example.com/shop?sslmode=require&sslcert=/etc/passwd&sslkey=/etc/shadow&sslrootcert=/etc/hosts&host=/var/run/postgresql",
+      );
+
+      expect(config).toEqual({
+        host: "db.example.com",
+        port: 5432,
+        user: undefined,
+        password: undefined,
+        database: "shop",
+        ssl: true,
+      });
+    });
+
+    it("checks a database whose connection string carries such options without reading the files", async () => {
+      const outcome = await check(
+        connection((url) => {
+          url.searchParams.set("sslcert", "/no/such/file");
+          url.searchParams.set("sslrootcert", "/no/such/file");
+        }),
+      );
+
+      expect(outcome.status).toBe("up");
+    });
   });
 });

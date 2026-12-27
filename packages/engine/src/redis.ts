@@ -3,6 +3,10 @@ import { connect as connectTls } from "node:tls";
 import type { CheckOutcome, RedisCheckRequest } from "./check";
 
 const DEFAULT_PORT = 6379;
+/** The replies wanted are a few bytes each. Whatever sends more than this is not answering them. */
+const MAX_REPLY_BYTES = 16 * 1024;
+/** How much of what the other side said is repeated in a message. */
+const MAX_QUOTED_LENGTH = 200;
 
 /**
  * Up when Redis answers PONG to a PING before the timeout, after signing in
@@ -35,14 +39,18 @@ export async function runRedisCheck(request: RedisCheckRequest): Promise<CheckOu
   const latencyMs = Math.round(performance.now() - startedAt);
   const refused = result.replies.find((reply) => reply.startsWith("-"));
   if (refused) {
-    return { status: "down", latencyMs, message: `Redis refused: ${refused.slice(1)}` };
+    return {
+      status: "down",
+      latencyMs,
+      message: `Redis refused: ${refused.slice(1, 1 + MAX_QUOTED_LENGTH)}`,
+    };
   }
   const answer = result.replies.at(-1) ?? "";
   if (answer !== "+PONG") {
     return {
       status: "down",
       latencyMs,
-      message: `Expected PONG, got ${answer.slice(0, 100) || "nothing"}`,
+      message: `Expected PONG, got ${answer.slice(0, MAX_QUOTED_LENGTH) || "nothing"}`,
     };
   }
   return { status: "up", latencyMs, message: "PONG" };
@@ -80,6 +88,7 @@ export function sendRedisCommands(
       : connectTcp({ host, port });
     let connected = false;
     let received = "";
+    let receivedBytes = 0;
 
     const finish = (exchange: RedisExchange) => {
       clearTimeout(deadline);
@@ -97,10 +106,14 @@ export function sendRedisCommands(
     });
     socket.on("data", (chunk: Buffer) => {
       received += chunk.toString("utf8");
+      receivedBytes += chunk.byteLength;
       const lines = received.split("\r\n");
       // The last piece is whatever comes after the last complete line.
       if (lines.length > commands.length) {
         finish({ ok: true, replies: lines.slice(0, commands.length) });
+      } else if (receivedBytes > MAX_REPLY_BYTES) {
+        // Not left to fill memory until the timeout.
+        finish({ ok: false, failure: "network", connected, reason: "the answer was too long" });
       }
     });
     socket.once("error", (error: NodeJS.ErrnoException) =>
