@@ -10,7 +10,7 @@ type Props = {
   channel: {
     id: string;
     name: string;
-    type: "webhook" | "email";
+    type: "webhook" | "email" | "discord" | "slack" | "telegram";
     /** Where it sends, or null when its settings cannot be read. */
     destination: string | null;
     monitorIds: string[];

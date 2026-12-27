@@ -1,19 +1,31 @@
 import { type Database, schema } from "@vigia/db";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { ChannelAdapter } from "./adapter";
+import { type DiscordChannelConfig, discordAdapter } from "./discord";
 import { type EmailChannelConfig, emailAdapter } from "./email";
 import { open, seal } from "./secrets";
+import { type SlackChannelConfig, slackAdapter } from "./slack";
+import { type TelegramChannelConfig, telegramAdapter } from "./telegram";
 import { type WebhookChannelConfig, webhookAdapter } from "./webhook";
 
 /** The database, or a transaction on it. */
 export type Executor = Pick<Database, "insert" | "update" | "select" | "delete">;
 
-type ChannelConfigs = { webhook: WebhookChannelConfig; email: EmailChannelConfig };
+type ChannelConfigs = {
+  webhook: WebhookChannelConfig;
+  email: EmailChannelConfig;
+  discord: DiscordChannelConfig;
+  slack: SlackChannelConfig;
+  telegram: TelegramChannelConfig;
+};
 
 /** One adapter per kind of channel. A new kind of channel is a new entry here. */
 const adapters: { [Type in schema.ChannelType]: ChannelAdapter<ChannelConfigs[Type]> } = {
   webhook: webhookAdapter,
   email: emailAdapter,
+  discord: discordAdapter,
+  slack: slackAdapter,
+  telegram: telegramAdapter,
 };
 
 export const CHANNEL_TYPES = Object.keys(adapters) as schema.ChannelType[];

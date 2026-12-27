@@ -4,10 +4,15 @@ import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 import { TextField } from "@/components/text-field";
 import { addChannel } from "./actions";
-import { type ChannelFormState, type ChannelValues, emptyChannelValues } from "./form-data";
+import {
+  type ChannelFormState,
+  type ChannelValues,
+  channelTypes,
+  emptyChannelValues,
+  type SecretSetting,
+} from "./form-data";
 import { MonitorCheckboxes, type MonitorOption } from "./monitor-checkboxes";
 
-const TYPES = ["email", "webhook"] as const;
 const SECURITIES = ["starttls", "tls", "none"] as const;
 
 export function ChannelForm(props: {
@@ -26,19 +31,30 @@ export function ChannelForm(props: {
   const [state, formAction, pending] = useActionState(addChannel, initial);
   const [type, setType] = useState<ChannelValues["type"]>(initial.values.type);
   const invalid = (name: string) => state.invalid.includes(name);
-  const limits = { maxNameLength: props.maxNameLength, maxRecipients: props.maxRecipients };
+  const values = {
+    maxNameLength: props.maxNameLength,
+    maxRecipients: props.maxRecipients,
+    // Which of the two the address of a chat webhook belongs to.
+    platform: type,
+  };
+  const secrets: readonly string[] = [
+    "password",
+    "webhookUrl",
+    "botToken",
+  ] satisfies SecretSetting[];
 
   /** A text field of the channel, with its label, help and error from the translations. */
   const field = (
-    name: Exclude<keyof ChannelValues, "type" | "security"> | "password",
+    name: Exclude<keyof ChannelValues, "type" | "security"> | SecretSetting,
     input: Omit<Parameters<typeof TextField>[0], "name" | "label"> = {},
   ) => (
     <TextField
       name={name}
       label={t(`fields.${name}.label`)}
-      help={invalid(name) ? t(`fields.${name}.error`, limits) : t(`fields.${name}.help`, limits)}
+      help={invalid(name) ? t(`fields.${name}.error`, values) : t(`fields.${name}.help`, values)}
       invalid={invalid(name)}
-      defaultValue={name === "password" ? "" : state.values[name]}
+      // What works as a password is never sent back: it is typed again.
+      defaultValue={secrets.includes(name) ? "" : state.values[name as keyof ChannelValues]}
       {...input}
     />
   );
@@ -46,28 +62,53 @@ export function ChannelForm(props: {
   return (
     // The server has the last word on validation, and says it in the visitor's language.
     <form action={formAction} noValidate className="flex flex-col gap-6">
-      <fieldset className="flex flex-col gap-3">
-        <legend className="text-sm font-medium">{t("type.label")}</legend>
-        <div className="mt-1.5 grid grid-cols-2 gap-3">
-          {TYPES.map((option) => (
-            <label
+      <div className="flex flex-col gap-3">
+        {/* Sent from here, not from the buttons: the form is reset after each attempt, and this is not. */}
+        <input type="hidden" name="type" value={type} />
+        <span id="type-label" className="text-sm font-medium">
+          {t("type.label")}
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby="type-label"
+          aria-describedby="type-help"
+          className="flex flex-wrap gap-2"
+        >
+          {channelTypes.map((option) => (
+            // biome-ignore lint/a11y/useSemanticElements: a radio input forgets its state when the form is reset.
+            <button
               key={option}
-              className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-4 py-3 has-checked:border-ink"
+              type="button"
+              role="radio"
+              aria-checked={type === option}
+              onClick={() => setType(option)}
+              className="rounded-md border border-line px-4 py-2 outline-none focus-visible:border-ink aria-checked:border-ink aria-checked:bg-ink aria-checked:text-paper"
             >
-              <input
-                type="radio"
-                name="type"
-                value={option}
-                checked={type === option}
-                onChange={() => setType(option)}
-                className="size-4 accent-ink"
-              />
-              <span>{t(`type.${option}`)}</span>
-            </label>
+              {t(`type.${option}`)}
+            </button>
           ))}
         </div>
-        <p className="text-sm text-muted">{t(`type.help.${type}`)}</p>
-      </fieldset>
+        <p id="type-help" className="text-sm text-muted">
+          {t(`type.help.${type}`)}
+        </p>
+      </div>
+
+      {(type === "discord" || type === "slack") &&
+        field("webhookUrl", {
+          type: "password",
+          autoComplete: "off",
+          placeholder:
+            type === "discord"
+              ? "https://discord.com/api/webhooks/…"
+              : "https://hooks.slack.com/services/…",
+        })}
+
+      {type === "telegram" && (
+        <>
+          {field("botToken", { type: "password", autoComplete: "off" })}
+          {field("chatId", { placeholder: "-1001234567890", autoCapitalize: "none" })}
+        </>
+      )}
 
       {type === "webhook" &&
         field("url", {
