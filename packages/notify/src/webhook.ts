@@ -21,6 +21,9 @@ export const webhookAdapter: ChannelAdapter<WebhookChannelConfig> = {
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       return { ok: false, invalid: ["url"] };
     }
+    // An address with a login in it cannot be posted to, and it would be shown
+    // in the list of channels and kept in the errors of its deliveries.
+    if (url.username !== "" || url.password !== "") return { ok: false, invalid: ["url"] };
     return { ok: true, config: { url: url.href }, defaultName: url.host };
   },
 

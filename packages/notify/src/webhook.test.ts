@@ -103,6 +103,9 @@ describe("the webhook channel", () => {
       ["a word", "example"],
       ["another protocol", "ftp://example.com/hook"],
       ["an address longer than 2000 characters", `https://example.com/${"a".repeat(2000)}`],
+      // It could not be sent anyway, and the address is shown and kept in errors.
+      ["an address with a username and password", "https://vigia:hunter2@example.com/hook"],
+      ["an address with only a username", "https://token@example.com/hook"],
     ])("refuses %s", (_what, url) => {
       expect(webhookAdapter.readConfig({ url })).toEqual({ ok: false, invalid: ["url"] });
     });

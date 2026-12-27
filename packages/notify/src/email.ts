@@ -97,6 +97,10 @@ export const emailAdapter: ChannelAdapter<EmailChannelConfig> = {
       greetingTimeout: timeoutMs,
       socketTimeout: timeoutMs,
     });
+    // Those three only limit how long the server may stay silent. This one
+    // limits the whole send, so a server that keeps answering slowly cannot
+    // hold up the notifications behind this one.
+    const deadline = AbortSignal.timeout(timeoutMs);
     const { headline, body } = describeNotification(notification, locale);
     try {
       await transport.sendMail({
@@ -106,7 +110,11 @@ export const emailAdapter: ChannelAdapter<EmailChannelConfig> = {
         text: body,
         // The same on every retry, so a mailbox can tell a repeat from a new email.
         messageId: `<${notification.id}@vigia>`,
+        signal: deadline,
       });
+    } catch (error) {
+      if (deadline.aborted) throw new Error(`No answer within ${timeoutMs} ms`);
+      throw error;
     } finally {
       transport.close();
     }

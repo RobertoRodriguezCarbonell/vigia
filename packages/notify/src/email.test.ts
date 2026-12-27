@@ -1,3 +1,4 @@
+import { type AddressInfo, createServer } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { OutgoingNotification } from "./adapter";
 import { type EmailChannelConfig, emailAdapter } from "./email";
@@ -113,6 +114,38 @@ describe("the email channel", () => {
 
   it("fails when nothing answers at that address", async () => {
     await expect(send({ port: mailbox.closedPort })).rejects.toThrow(/ECONNREFUSED/);
+  });
+
+  it("gives up when the whole send takes too long, even if the server keeps talking", async () => {
+    // Answers the greeting and the hello, then never finishes its next answer,
+    // sending a line of it often enough to never look idle.
+    let hungUp = false;
+    const slow = createServer((socket) => {
+      let drip: ReturnType<typeof setInterval> | undefined;
+      socket.on("error", () => {});
+      socket.on("close", () => {
+        clearInterval(drip);
+        hungUp = true;
+      });
+      socket.write("220 slow.example ESMTP\r\n");
+      socket.on("data", (data) => {
+        if (/^(EHLO|HELO)/i.test(data.toString())) socket.write("250 slow.example\r\n");
+        else drip ??= setInterval(() => socket.write("250-still thinking\r\n"), 20);
+      });
+    });
+    await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));
+    const { port } = slow.address() as AddressInfo;
+
+    try {
+      const started = Date.now();
+      await expect(
+        emailAdapter.send(config({ port }), down, { timeoutMs: 300, locale: "en" }),
+      ).rejects.toThrow("No answer within 300 ms");
+      expect(Date.now() - started).toBeLessThan(2000);
+      await expect.poll(() => hungUp).toBe(true);
+    } finally {
+      await new Promise((resolve) => slow.close(resolve));
+    }
   });
 
   it("gives a retry the same Message-ID, so it can be told apart from a new email", async () => {
