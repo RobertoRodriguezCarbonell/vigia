@@ -174,12 +174,35 @@
       "empty": "No checks yet."
     }
   },
+  "Incidents": {
+    "title": "Incidents",
+    "back": "← Monitors",
+    "unreachable": "The incidents could not be read. Check that the database is running and try again.",
+    "empty": "No incidents so far. One opens when a monitor goes down and closes when it recovers.",
+    "started": "Started <time></time>",
+    "open": {
+      "title": "{count, plural, one {Open now · # incident} other {Open now · # incidents}}",
+      "label": "Still down"
+    },
+    "resolved": {
+      "title": "Resolved",
+      "label": "Resolved",
+      "empty": "No resolved incidents yet.",
+      "pastTheEnd": "There are no older incidents."
+    },
+    "pages": {
+      "label": "Pages of resolved incidents",
+      "newer": "← Newer",
+      "older": "Older →"
+    }
+  },
   "LanguageSwitcher": {
     "label": "Language",
     "en": "English",
     "es": "Español"
   },
   "Navigation": {
+    "incidents": "Incidents",
     "notifications": "Notifications",
     "settings": "Settings",
     "signOut": "Sign out"
