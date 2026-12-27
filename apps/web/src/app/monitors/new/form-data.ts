@@ -21,13 +21,15 @@ export const monitorFields = [
   "graceSeconds",
   "acceptedStatusCodes",
   "expectedText",
+  "username",
+  "password",
   "retries",
   "slowThresholdMs",
   "certExpiryDays",
 ] as const satisfies MonitorField[];
 
 /** Never sent back to the browser after an attempt: the form keeps what was typed on its own. */
-const SECRET_FIELDS: readonly MonitorField[] = ["connectionString"];
+const SECRET_FIELDS: readonly MonitorField[] = ["connectionString", "password"];
 
 /** What the form shows after a failed attempt: what was typed, and what was wrong with it. */
 export type MonitorFormState = {
@@ -125,6 +127,9 @@ export function readMonitorForm(formData: FormData): MonitorInput {
       expectedText: text("expectedText"),
       certExpiryDays: number("certExpiryDays"),
     };
+    Object.assign(optional, { username: text("username") });
+    // As it was typed, spaces included. Blank is left out: when changing a monitor, the saved one stays.
+    if (values.password) Object.assign(input, { password: values.password });
     // Only when it is ticked: left out, the address itself says whether it is a private one.
     if (text("allowPrivate") === "on") Object.assign(input, { allowPrivate: true });
   }

@@ -55,6 +55,7 @@ export function MonitorForm(props: {
   const [type, setType] = useState<MonitorType>(props.type ?? "http");
   // Kept here, not sent back by the server after an attempt: it holds a password.
   const [connectionString, setConnectionString] = useState("");
+  const [password, setPassword] = useState("");
   // Kept here as well: a tick box goes back to how it started when the form is reset.
   const [allowPrivate, setAllowPrivate] = useState(props.values.allowPrivate === "on");
   // Kept here too, so it outlives the reset of the form after each attempt.
@@ -77,9 +78,12 @@ export function MonitorForm(props: {
     const help =
       name === "connectionString" && props.type
         ? ("fields.connectionString.keep" as const)
-        : service && !heartbeat && hasServiceHelp(name)
-          ? (`service.fields.${name}.help` as const)
-          : (`${texts}.help` as const);
+        : // A monitor that already signs in has a password to keep.
+          name === "password" && props.values.username
+          ? ("fields.password.keep" as const)
+          : service && !heartbeat && hasServiceHelp(name)
+            ? (`service.fields.${name}.help` as const)
+            : (`${texts}.help` as const);
     const values = { ...limits, example };
     return (
       <div className="flex flex-col gap-1.5">
@@ -223,6 +227,18 @@ export function MonitorForm(props: {
       </div>
       {http && field("acceptedStatusCodes")}
       {http && field("expectedText")}
+      {http && (
+        <div className="grid gap-6 sm:grid-cols-2">
+          {field("username", { autoComplete: "off", autoCapitalize: "none", spellCheck: false })}
+          {/* Hidden as it is typed, and kept here: the server never sends it back. */}
+          {field("password", {
+            type: "password",
+            value: password,
+            onChange: (event) => setPassword(event.target.value),
+            autoComplete: "new-password",
+          })}
+        </div>
+      )}
       {!heartbeat && field("retries", { inputMode: "numeric" })}
       {heartbeat ? (
         !props.type && <p className="text-sm text-muted">{t("heartbeat.afterSaving")}</p>

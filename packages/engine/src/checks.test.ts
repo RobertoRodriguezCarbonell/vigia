@@ -95,6 +95,7 @@ describe("checking monitors on a tick", () => {
         acceptedStatusCodes: "200, 204",
         expectedText: "ok",
         allowPrivate: false,
+        basicAuth: null,
       },
     ]);
   });

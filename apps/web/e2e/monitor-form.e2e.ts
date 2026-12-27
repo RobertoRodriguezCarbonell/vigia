@@ -46,4 +46,38 @@ test.describe("the monitor form", () => {
       "Refused: a link-local or cloud metadata address is not checked (169.254.169.254)",
     );
   });
+
+  test("takes a login out of the address, and never shows the password again", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/monitors/new");
+
+    await page
+      .getByLabel("Dirección", { exact: true })
+      .fill(`http://ana:s3cret-word@localhost:${E2E_PORT}/status`);
+    await page.getByLabel("Nombre").fill("Con contraseña");
+    await page.getByRole("button", { name: "Añadir monitor" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    // On the dashboard: the address, without the login.
+    await expect(page.getByText(`http://localhost:${E2E_PORT}/status`).first()).toBeVisible();
+    expect(await page.content()).not.toContain("s3cret-word");
+
+    await page.getByRole("link", { name: "Con contraseña" }).click();
+    expect(await page.content()).not.toContain("s3cret-word");
+    await page.getByRole("link", { name: "Editar" }).click();
+
+    // In its settings: the username in its own field, the password field blank.
+    await expect(page.getByLabel("Dirección", { exact: true })).toHaveValue(
+      `http://localhost:${E2E_PORT}/status`,
+    );
+    await expect(page.getByLabel("Usuario")).toHaveValue("ana");
+    await expect(page.getByLabel("Contraseña")).toHaveValue("");
+    await expect(page.getByText("Déjala en blanco para conservar la guardada")).toBeVisible();
+    expect(await page.content()).not.toContain("s3cret-word");
+
+    // Saved again with the password left blank, it still has one to sign in with.
+    await page.getByRole("button", { name: "Probar" }).click();
+    await expect(page.getByRole("main").getByRole("status")).toContainText("HTTP 200");
+    await expect(page.getByLabel("Usuario")).toHaveValue("ana");
+  });
 });

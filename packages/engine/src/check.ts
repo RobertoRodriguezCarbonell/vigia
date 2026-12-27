@@ -17,6 +17,8 @@ export type HttpCheckRequest = {
   expectedText: string | null;
   /** Whether the check may reach this machine or a private network: only when the monitor is meant to. */
   allowPrivate: boolean;
+  /** The login to send as basic authentication, or null when the address asks for none. */
+  basicAuth: { username: string; password: string } | null;
 };
 
 export type TcpCheckRequest = {
@@ -110,7 +112,7 @@ export function checkRequestFor(
     case "http":
       return {
         type: "http",
-        url: target.config.url,
+        ...loginOf(target.config),
         acceptedStatusCodes: target.config.acceptedStatusCodes,
         expectedText: target.config.expectedText,
         // Said by its owner, or by the address as it is now: never by an address it used to have.
@@ -135,6 +137,47 @@ export function checkRequestFor(
     case "heartbeat":
       throw new Error("A heartbeat monitor has nothing to go and check: it waits to be called");
   }
+}
+
+/**
+ * A web address with the login taken out of it, and that login. Null when
+ * there was none. An address that cannot be read is handed back as it is.
+ */
+export function withoutLogin(address: string): {
+  url: string;
+  login: { username: string; password: string } | null;
+} {
+  if (!URL.canParse(address)) return { url: address, login: null };
+  const url = new URL(address);
+  if (url.username === "" && url.password === "") return { url: url.href, login: null };
+  const login = {
+    username: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+  };
+  url.username = "";
+  url.password = "";
+  return { url: url.href, login };
+}
+
+/**
+ * Where an HTTP monitor's check goes and what it signs in with. Throws when
+ * the saved password cannot be read: checking without it would only tell that
+ * the site asks for one.
+ */
+function loginOf(config: schema.HttpMonitorConfig): {
+  url: string;
+  basicAuth: { username: string; password: string } | null;
+} {
+  // A monitor saved before logins had a place of their own may still have one in its address.
+  const { url, login } = withoutLogin(config.url);
+  if (!config.basicAuth) return { url, basicAuth: login };
+  const password = open(config.basicAuth.password);
+  if (typeof password !== "string") {
+    throw new Error(
+      "The password cannot be read: VIGIA_SECRET is missing or is not the one it was saved with",
+    );
+  }
+  return { url, basicAuth: { username: config.basicAuth.username, password } };
 }
 
 /** Host and port as they are written together: an IPv6 address goes in brackets. */
@@ -184,7 +227,8 @@ export function addressOf(monitor: MonitorColumns): string {
   const target = targetOf(monitor);
   switch (target.type) {
     case "http":
-      return target.config.url;
+      // Never with a login in it, whatever was saved before logins had a place of their own.
+      return withoutLogin(target.config.url).url;
     case "tcp":
       return `tcp://${hostAndPort(target.config.host, target.config.port)}`;
     case "postgres":

@@ -130,6 +130,8 @@ function ask(
   hop: Hop,
   route: (address: string) => string,
   signal: AbortSignal,
+  /** What to sign in with, when this hop is the one the login is for. */
+  authorization?: string,
 ): Promise<IncomingMessage> {
   const host = hop.url.hostname.replace(/^\[|\]$/g, "");
   const request = (hop.url.protocol === "https:" ? httpsRequest : httpRequest)({
@@ -138,7 +140,12 @@ function ask(
     port: hop.url.port || undefined,
     path: `${hop.url.pathname}${hop.url.search}`,
     method: "GET",
-    headers: { host: hop.url.host, "user-agent": "Vigia uptime monitor", accept: "*/*" },
+    headers: {
+      host: hop.url.host,
+      "user-agent": "Vigia uptime monitor",
+      accept: "*/*",
+      ...(authorization && { authorization }),
+    },
     // A connection of its own: none is kept from a check to the next.
     agent: false,
     lookup: lookupFor(hop, route),
@@ -175,8 +182,14 @@ export async function runHttpCheck(
     const lookUp = withDeadline(resolve, deadline);
     let hop = await vetHop(new URL(request.url), { allowPrivate, redirected: false }, lookUp);
     const first = hop;
+    const authorization =
+      request.basicAuth &&
+      `Basic ${Buffer.from(`${request.basicAuth.username}:${request.basicAuth.password}`).toString("base64")}`;
     for (let redirects = 0; ; redirects++) {
-      response = await ask(hop, route, deadline);
+      // The login is for the site the monitor points at. Wherever that site
+      // sends the check next, it does not get the password.
+      const forThisSite = hop.url.origin === first.url.origin ? authorization : null;
+      response = await ask(hop, route, deadline, forThisSite ?? undefined);
       const location = response.headers.location;
       if (!REDIRECT_CODES.includes(response.statusCode ?? 0) || !location) break;
       response.destroy();

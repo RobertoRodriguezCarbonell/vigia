@@ -51,6 +51,7 @@ describe("the HTTP check", () => {
       acceptedStatusCodes: "200-299",
       expectedText: null,
       allowPrivate: true,
+      basicAuth: null,
       ...overrides,
     });
 
@@ -118,6 +119,7 @@ describe("the HTTP check", () => {
       acceptedStatusCodes: "200-299",
       expectedText: null,
       allowPrivate: true,
+      basicAuth: null,
     });
 
     expect(outcome).toEqual({

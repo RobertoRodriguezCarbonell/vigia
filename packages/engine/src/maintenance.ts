@@ -1,5 +1,7 @@
 import { type Database, schema } from "@vigia/db";
+import { seal } from "@vigia/notify";
 import { eq, lt, sql } from "drizzle-orm";
+import { withoutLogin } from "./check";
 import { DEFAULT_RETENTION_DAYS } from "./settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,6 +28,7 @@ export async function runDueMaintenance(db: Database, now: Date): Promise<void> 
     if (!claim) return;
 
     await aggregateFinishedDays(tx, claim.since, startOfUtcDay(now));
+    await sealLoginsInAddresses(tx);
 
     const [settings] = await tx
       .select({ retentionDays: schema.settings.retentionDays })
@@ -42,6 +45,41 @@ export async function runDueMaintenance(db: Database, now: Date): Promise<void> 
 }
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Moves the login out of the address of every HTTP monitor that still has one
+ * there, from before logins had a place of their own, and seals its password.
+ * A monitor that cannot be done now (no VIGIA_SECRET to seal with) is left
+ * for the next pass: its address is never shown with the login in any case.
+ */
+async function sealLoginsInAddresses(tx: Transaction): Promise<void> {
+  const withLogin = await tx
+    .select({ id: schema.monitors.id, config: schema.monitors.config })
+    .from(schema.monitors)
+    // "://", then something with no slash in it, then "@": a login before the host.
+    .where(
+      sql`${schema.monitors.type} = 'http' and ${schema.monitors.config}->>'url' ~ '^[a-z]+://[^/?#]*@'`,
+    )
+    .for("update");
+  for (const monitor of withLogin) {
+    const config = monitor.config as schema.HttpMonitorConfig;
+    const { url, login } = withoutLogin(config.url);
+    if (!login) continue;
+    try {
+      // A login the monitor was given since wins; the one in the address is only dropped.
+      const basicAuth = config.basicAuth ?? {
+        username: login.username,
+        password: seal(login.password),
+      };
+      await tx
+        .update(schema.monitors)
+        .set({ config: { ...config, url, basicAuth } })
+        .where(eq(schema.monitors.id, monitor.id));
+    } catch (error) {
+      console.error(`Could not seal the login of monitor ${monitor.id}:`, error);
+    }
+  }
+}
 
 /**
  * Takes the pass if one is due, in a single statement, so overlapping ticks

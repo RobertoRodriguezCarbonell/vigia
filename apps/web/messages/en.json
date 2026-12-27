@@ -153,6 +153,17 @@
         "help": "Optional. The site counts as down if the response does not contain this text.",
         "error": "Use a shorter text, up to 1000 characters."
       },
+      "username": {
+        "label": "Username",
+        "help": "Optional. Only if the address asks for a username and password (basic authentication).",
+        "error": "Enter the username, without a colon. A password needs one."
+      },
+      "password": {
+        "label": "Password",
+        "help": "Stored encrypted. It is not shown again.",
+        "keep": "Leave it blank to keep the saved one, which is never shown. Type one to replace it. If you change the username, or the address to another site, type it again.",
+        "error": "Type the password, up to 500 characters. The one saved for another site or another username is not used."
+      },
       "retries": {
         "label": "Retries",
         "help": "How many more times a failed check is tried, a few seconds apart, before the site counts as down.",

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import { type Database, schema } from "@vigia/db";
-import { attachChannels, seal } from "@vigia/notify";
+import { attachChannels, open, seal } from "@vigia/notify";
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
   addressOf,
@@ -10,6 +10,7 @@ import {
   openConnection,
   runCheck,
   targetOf,
+  withoutLogin,
 } from "./check";
 import { DNS_RECORD_TYPES, readDnsName, readExpectedValue } from "./dns";
 import { firstHeartbeatDue, newHeartbeatToken } from "./heartbeat";
@@ -62,6 +63,17 @@ export type HttpMonitorInput = CommonMonitorInput & {
   expectedText?: string;
   /** A certificate expiring within this many days is degraded. Zero never warns. */
   certExpiryDays?: number;
+  /**
+   * The login the address asks for, sent as basic authentication. A login
+   * typed in the address itself (`https://user:password@site`) is moved here.
+   * Leave the username out for an address that asks for none.
+   */
+  username?: string;
+  /**
+   * Stored encrypted. Left blank when changing a monitor that has one, the
+   * saved one stays.
+   */
+  password?: string;
   /**
    * Whether the address is on a private network, so the check may go there.
    * An address that says so by itself (`localhost`, `10.0.0.5`) needs no
@@ -150,6 +162,8 @@ export type HttpMonitor = MonitorBase & {
   acceptedStatusCodes: string;
   expectedText: string | null;
   certExpiryDays: number;
+  /** Who the check signs in as, or null when it does not sign in. The password is never handed out. */
+  username: string | null;
   /**
    * Whether its owner said the address is inside a private network. An
    * address that is itself a private one needs no saying, and has none.
@@ -190,10 +204,14 @@ const MAX_NAME_LENGTH = 100;
 const MAX_URL_LENGTH = 2000;
 const MAX_HOST_LENGTH = 253;
 const MAX_EXPECTED_TEXT_LENGTH = 1000;
+const MAX_USERNAME_LENGTH = 200;
+const MAX_PASSWORD_LENGTH = 500;
 
 function parseHttpUrl(text: string): URL | null {
   if (text.length > MAX_URL_LENGTH || !URL.canParse(text)) return null;
   const url = new URL(text);
+  // Written out, an address can be longer than it was typed: other alphabets take more room.
+  if (url.href.length > MAX_URL_LENGTH) return null;
   return url.protocol === "http:" || url.protocol === "https:" ? url : null;
 }
 
@@ -238,23 +256,41 @@ function parseHttpTarget(input: HttpMonitorInput): ParsedTarget {
   const expectedText = input.expectedText?.trim() || null;
   const certExpiryDays = input.certExpiryDays ?? monitorDefaults.certExpiryDays;
 
+  // A login typed in the address is taken out of it; the fields win when both are given.
+  const inAddress = url ? withoutLogin(url.href) : null;
+  const username = input.username?.trim() || inAddress?.login?.username || "";
+  const password = input.username?.trim()
+    ? (input.password ?? "")
+    : input.password || inAddress?.login?.password || "";
+
   const invalid: MonitorField[] = [];
   if (!url) invalid.push("url");
+  // Basic authentication joins the two with a colon, so the name cannot have one.
+  if (username.length > MAX_USERNAME_LENGTH || username.includes(":")) invalid.push("username");
+  // A password with nobody to sign in as, or one too long to be one.
+  if ((username === "" && password !== "") || password.length > MAX_PASSWORD_LENGTH) {
+    invalid.push(username === "" ? "username" : "password");
+  }
   if (!parseStatusCodes(acceptedStatusCodes)) invalid.push("acceptedStatusCodes");
   if ((expectedText?.length ?? 0) > MAX_EXPECTED_TEXT_LENGTH) invalid.push("expectedText");
   if (!isWholeNumberBetween(certExpiryDays, 0, MAX_CERT_EXPIRY_DAYS)) {
     invalid.push("certExpiryDays");
   }
   return {
-    target: url && {
-      type: "http",
-      config: {
-        url: url.href,
-        acceptedStatusCodes,
-        expectedText,
-        allowPrivate: input.allowPrivate === true,
-      },
-    },
+    target:
+      url && inAddress && invalid.length === 0
+        ? {
+            type: "http",
+            config: {
+              url: inAddress.url,
+              acceptedStatusCodes,
+              expectedText,
+              allowPrivate: input.allowPrivate === true,
+              // Sealed as it was typed: the password is never stored in the clear.
+              ...(username !== "" && { basicAuth: { username, password: seal(password) } }),
+            },
+          }
+        : null,
     defaultName: url?.host ?? "",
     certExpiryDays,
     invalid,
@@ -412,6 +448,8 @@ const FIELD_ORDER: MonitorField[] = [
   "url",
   "host",
   "port",
+  "username",
+  "password",
   "connectionString",
   "hostname",
   "recordType",
@@ -481,7 +519,7 @@ export async function updateMonitor(
   options: { now?: Date } = {},
 ): Promise<UpdateMonitorResult> {
   const now = options.now ?? new Date();
-  const parsed = parseMonitorInput(await withSavedConnection(db, monitorId, input));
+  const parsed = await parseWithSaved(db, monitorId, input);
   if (!parsed.ok) return parsed;
   if (!isMonitorId(monitorId)) return { ok: false, notFound: true };
 
@@ -532,9 +570,9 @@ export async function testMonitor(
   } = {},
 ): Promise<TestMonitorResult> {
   const { saved } = options;
-  const parsed = parseMonitorInput(
-    saved ? await withSavedConnection(saved.db, saved.monitorId, input) : input,
-  );
+  const parsed = saved
+    ? await parseWithSaved(saved.db, saved.monitorId, input)
+    : parseMonitorInput(input);
   if (!parsed.ok) return parsed;
 
   const outcome = await runSafely(options.runCheck ?? runCheck, () =>
@@ -544,26 +582,76 @@ export async function testMonitor(
 }
 
 /**
- * A connection string is never shown back, so the form that changes a monitor
- * sends it blank unless it is typed again. Blank, it is the one the monitor
- * has saved, as long as the monitor is still of that type and it can be read.
+ * A connection string or a password is never shown back, so the form that
+ * changes a monitor sends it blank unless it is typed again. Blank, it is the
+ * one the monitor has saved, as long as the monitor is still of that type and
+ * it can be read.
+ *
+ * A saved password is only for the site and the user it was saved for. When
+ * the address now leads to another site, or the username is another, it is
+ * not reused: `retype` says the password has to be typed again, so it is
+ * neither sent elsewhere nor quietly lost.
  */
-async function withSavedConnection(
+async function withSavedSecrets(
   db: Database,
   monitorId: string,
   input: MonitorInput,
-): Promise<MonitorInput> {
-  if (input.type !== "postgres" && input.type !== "redis") return input;
-  if (input.connectionString?.trim() || !isMonitorId(monitorId)) return input;
+): Promise<{ input: MonitorInput; retype: boolean }> {
+  const asIs = { input, retype: false };
+  const type = input.type ?? "http";
+  if (type === "tcp" || type === "dns" || type === "heartbeat") return asIs;
+  const typed =
+    input.type === "postgres" || input.type === "redis"
+      ? input.connectionString?.trim()
+      : // Only a monitor that still signs in has a password to keep.
+        (input as HttpMonitorInput).password || !(input as HttpMonitorInput).username?.trim();
+  if (typed || !isMonitorId(monitorId)) return asIs;
 
   const [row] = await db
     .select({ type: schema.monitors.type, config: schema.monitors.config })
     .from(schema.monitors)
     .where(eq(schema.monitors.id, monitorId));
   const target = row && targetOf(row);
-  if (!target || target.type !== input.type) return input;
+  if (!target || target.type !== type) return asIs;
+  if (target.type === "http") {
+    const password = savedPasswordOf(target.config);
+    if (password === null) return asIs;
+    // The saved address as it is: the limits on what may be typed are not for it.
+    const before = URL.canParse(target.config.url) ? new URL(target.config.url) : null;
+    const now = parseHttpUrl((input as HttpMonitorInput).url.trim());
+    const savedUsername =
+      target.config.basicAuth?.username ?? withoutLogin(target.config.url).login?.username;
+    const sameUser = (input as HttpMonitorInput).username?.trim() === savedUsername;
+    // A new address that cannot be read is refused on its own account. A saved
+    // one that cannot be compared is not taken for the same site.
+    const sameSite = !now || (before !== null && before.origin === now.origin);
+    // The password is that user's, on that site: for another of either, it is asked for again.
+    if (!sameSite || !sameUser) return { input, retype: true };
+    return { input: { ...(input as HttpMonitorInput), password }, retype: false };
+  }
   const connectionString = openConnection(target.config as schema.SealedMonitorConfig);
-  return connectionString === null ? input : { ...input, connectionString };
+  if (connectionString === null) return asIs;
+  return { input: { ...(input as DatabaseMonitorInput), connectionString }, retype: false };
+}
+
+/** Checks what was sent, with what is saved filled in where it was left blank. */
+async function parseWithSaved(
+  db: Database,
+  monitorId: string,
+  input: MonitorInput,
+): Promise<ReturnType<typeof parseMonitorInput>> {
+  const saved = await withSavedSecrets(db, monitorId, input);
+  const parsed = parseMonitorInput(saved.input);
+  if (!saved.retype) return parsed;
+  const invalid: MonitorField[] = parsed.ok ? [] : parsed.invalid;
+  return { ok: false, invalid: inFormOrder([...invalid, "password"]) };
+}
+
+/** The password an HTTP monitor has saved, or null when it has none or it cannot be read. */
+function savedPasswordOf(config: schema.HttpMonitorConfig): string | null {
+  if (!config.basicAuth) return withoutLogin(config.url).login?.password ?? null;
+  const password = open(config.basicAuth.password);
+  return typeof password === "string" ? password : null;
 }
 
 const MONITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -595,7 +683,13 @@ function toMonitor(row: MonitorRow): Monitor {
       return {
         ...base,
         type: "http",
-        ...target.config,
+        url: withoutLogin(target.config.url).url,
+        acceptedStatusCodes: target.config.acceptedStatusCodes,
+        expectedText: target.config.expectedText,
+        username:
+          target.config.basicAuth?.username ??
+          withoutLogin(target.config.url).login?.username ??
+          null,
         allowPrivate: target.config.allowPrivate === true,
         certExpiryDays: row.certExpiryDays,
       };
