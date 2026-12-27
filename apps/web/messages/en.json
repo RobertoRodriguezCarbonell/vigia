@@ -87,6 +87,11 @@
         "help": "The full address, starting with http:// or https://.",
         "error": "Enter a full address starting with http:// or https://."
       },
+      "allowPrivate": {
+        "label": "This address is inside my private network",
+        "help": "Tick it for an internal host name. Without it, a check that ends up at a private address is refused, so a site out on the internet cannot send Vigía inside your network. Addresses such as localhost or 10.0.0.5 need no ticking.",
+        "error": "Tick it only for an address inside your own network."
+      },
       "host": {
         "label": "Host",
         "help": "A host name or an IP address, such as db.example.com.",

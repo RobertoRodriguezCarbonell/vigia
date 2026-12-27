@@ -44,6 +44,13 @@ export type HttpMonitorConfig = {
   acceptedStatusCodes: string;
   /** Text the response must contain, or null when any body will do. */
   expectedText: string | null;
+  /**
+   * Whether its owner said the address is inside a private network, so the
+   * check may go there. Only what was said: an address that is itself a
+   * private one (`localhost`, `10.0.0.5`) is allowed without it, for as long
+   * as that is the address.
+   */
+  allowPrivate?: boolean;
 };
 
 /** What a TCP monitor needs to know: where the port is. */

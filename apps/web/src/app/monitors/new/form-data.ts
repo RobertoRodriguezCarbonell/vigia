@@ -9,6 +9,7 @@ export const dnsRecordTypes = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"] as const
 export const monitorFields = [
   "name",
   "url",
+  "allowPrivate",
   "host",
   "port",
   "connectionString",
@@ -124,6 +125,8 @@ export function readMonitorForm(formData: FormData): MonitorInput {
       expectedText: text("expectedText"),
       certExpiryDays: number("certExpiryDays"),
     };
+    // Only when it is ticked: left out, the address itself says whether it is a private one.
+    if (text("allowPrivate") === "on") Object.assign(input, { allowPrivate: true });
   }
   for (const [field, value] of Object.entries(optional)) {
     if (value !== undefined) Object.assign(input, { [field]: value });

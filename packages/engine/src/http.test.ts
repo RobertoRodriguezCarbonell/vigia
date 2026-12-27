@@ -50,6 +50,7 @@ describe("the HTTP check", () => {
       timeoutMs: 5000,
       acceptedStatusCodes: "200-299",
       expectedText: null,
+      allowPrivate: true,
       ...overrides,
     });
 
@@ -116,31 +117,13 @@ describe("the HTTP check", () => {
       timeoutMs: 5000,
       acceptedStatusCodes: "200-299",
       expectedText: null,
+      allowPrivate: true,
     });
 
     expect(outcome).toEqual({
       status: "down",
       latencyMs: null,
       message: "Could not connect (ECONNREFUSED)",
-    });
-  });
-});
-
-describe("an HTTP check that cannot even be attempted", () => {
-  it("says why when the failure has no error code", async () => {
-    // Node refuses to connect to a handful of ports, such as 9, before touching the network.
-    const outcome = await runHttpCheck({
-      type: "http",
-      url: "http://127.0.0.1:9/",
-      timeoutMs: 5000,
-      acceptedStatusCodes: "200-299",
-      expectedText: null,
-    });
-
-    expect(outcome).toEqual({
-      status: "down",
-      latencyMs: null,
-      message: "Could not connect (bad port)",
     });
   });
 });

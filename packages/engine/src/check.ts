@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import type { schema } from "@vigia/db";
 import { open } from "@vigia/notify";
 import { runDnsCheck } from "./dns";
-import { runHttpCheck } from "./http";
+import { pointsAtPrivateAddress, runHttpCheck } from "./http";
 import { runPostgresCheck } from "./postgres";
 import { runRedisCheck } from "./redis";
 import { runTcpCheck } from "./tcp";
@@ -15,6 +15,8 @@ export type HttpCheckRequest = {
   acceptedStatusCodes: string;
   /** Text the response must contain, or null when any body will do. */
   expectedText: string | null;
+  /** Whether the check may reach this machine or a private network: only when the monitor is meant to. */
+  allowPrivate: boolean;
 };
 
 export type TcpCheckRequest = {
@@ -106,7 +108,16 @@ export function checkRequestFor(
   const target = targetOf(monitor);
   switch (target.type) {
     case "http":
-      return { type: "http", ...target.config, timeoutMs };
+      return {
+        type: "http",
+        url: target.config.url,
+        acceptedStatusCodes: target.config.acceptedStatusCodes,
+        expectedText: target.config.expectedText,
+        // Said by its owner, or by the address as it is now: never by an address it used to have.
+        allowPrivate:
+          target.config.allowPrivate === true || pointsAtPrivateAddress(target.config.url),
+        timeoutMs,
+      };
     case "tcp":
       return { type: "tcp", ...target.config, timeoutMs };
     case "postgres":

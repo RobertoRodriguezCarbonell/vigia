@@ -37,6 +37,7 @@ function targetValues(monitor: Monitor): MonitorFormState["values"] {
     case "http":
       return {
         url: monitor.url,
+        allowPrivate: monitor.allowPrivate ? "on" : "",
         acceptedStatusCodes: monitor.acceptedStatusCodes,
         expectedText: monitor.expectedText ?? "",
         certExpiryDays: String(monitor.certExpiryDays),

@@ -9,6 +9,7 @@ import {
   listChecks,
   listMonitors,
   runTick,
+  updateMonitor,
 } from "./index";
 
 const at = (time: string) => new Date(`2026-12-25T${time}Z`);
@@ -93,8 +94,124 @@ describe("checking monitors on a tick", () => {
         timeoutMs: 7000,
         acceptedStatusCodes: "200, 204",
         expectedText: "ok",
+        allowPrivate: false,
       },
     ]);
+  });
+
+  describe("whether a monitor's checks may reach a private network", () => {
+    /** What the check of a monitor saved with these settings is allowed. */
+    async function allowed(input: { url: string; allowPrivate?: boolean }) {
+      await testDb.db.delete(schema.monitors);
+      await createMonitor(testDb.db, input, { now: at("10:00:00") });
+      const network = fakeNetwork(() => up);
+      await runTick(testDb.db, {
+        source: "worker",
+        now: at("10:00:05"),
+        runCheck: network.runCheck,
+      });
+      return (network.requests[0] as HttpCheckRequest).allowPrivate;
+    }
+    /** Whether the monitor is saved as one its owner said is inside a private network. */
+    const saidSo = async () => {
+      const [monitor] = await listMonitors(testDb.db);
+      return monitor?.type === "http" && monitor.allowPrivate;
+    };
+
+    it("is no for an address out on the internet, unless the monitor says it is inside", async () => {
+      expect(await allowed({ url: "https://example.com" })).toBe(false);
+      expect(await allowed({ url: "https://intranet.corp.example" })).toBe(false);
+      expect(await allowed({ url: "https://intranet.corp.example", allowPrivate: true })).toBe(
+        true,
+      );
+    });
+
+    it("is yes for an address that says by itself that it is inside", async () => {
+      const inside = [
+        "http://localhost:3000",
+        "http://app.localhost",
+        "http://127.0.0.1:8080",
+        "http://10.0.0.5",
+        "http://192.168.1.20/health",
+        "http://[::1]:8080",
+        "http://[fd12:3456::1]",
+      ];
+      for (const url of inside) expect(await allowed({ url }), url).toBe(true);
+      // Even if the form sent the box unticked: typing the address is saying so.
+      expect(await allowed({ url: "http://10.0.0.5", allowPrivate: false })).toBe(true);
+    });
+
+    it("keeps what the address says apart from what the owner said", async () => {
+      await allowed({ url: "http://localhost:3000" });
+      expect(await saidSo()).toBe(false);
+
+      await allowed({ url: "https://intranet.corp.example", allowPrivate: true });
+      expect(await saidSo()).toBe(true);
+    });
+
+    it("stops being yes when a monitor of this machine is pointed at the internet", async () => {
+      const created = await createMonitor(testDb.db, { url: "http://localhost:3000" });
+      if (!created.ok) throw new Error("Invalid monitor");
+      await testDb.db.delete(schema.checkResults);
+      // The edit form sends back what the monitor has: no box ticked, since nobody ticked it.
+      const [saved] = await listMonitors(testDb.db);
+      await updateMonitor(
+        testDb.db,
+        created.id,
+        {
+          url: "https://example.com",
+          allowPrivate: saved?.type === "http" && saved.allowPrivate,
+        },
+        { now: at("10:01:00") },
+      );
+      const network = fakeNetwork(() => up);
+
+      await runTick(testDb.db, {
+        source: "worker",
+        now: at("10:01:05"),
+        runCheck: network.runCheck,
+      });
+
+      const request = (network.requests as HttpCheckRequest[]).find((each) =>
+        each.url.includes("example.com"),
+      );
+      expect(request?.allowPrivate).toBe(false);
+    });
+
+    it("is not said by an address that only looks like one, or that no check may reach", async () => {
+      for (const url of [
+        "http://10.0.0.5.example.com",
+        "http://169.254.169.254",
+        "http://8.8.8.8",
+      ]) {
+        expect(await allowed({ url }), url).toBe(false);
+      }
+    });
+
+    it("goes by the address alone for a monitor saved before there was a setting", async () => {
+      const legacy = async (url: string) => {
+        await testDb.db.delete(schema.monitors);
+        await testDb.db.insert(schema.monitors).values({
+          name: "Old",
+          type: "http",
+          config: { url, acceptedStatusCodes: "200-299", expectedText: null },
+          intervalSeconds: 60,
+          timeoutSeconds: 10,
+          nextCheckAt: at("10:00:00"),
+          createdAt: at("10:00:00"),
+        });
+        const network = fakeNetwork(() => up);
+        await runTick(testDb.db, {
+          source: "worker",
+          now: at("10:00:05"),
+          runCheck: network.runCheck,
+        });
+        return (network.requests[0] as HttpCheckRequest).allowPrivate;
+      };
+
+      expect(await legacy("http://localhost:3000/")).toBe(true);
+      expect(await legacy("https://example.com/")).toBe(false);
+    });
   });
 
   it("shows the monitor as down when its check fails", async () => {

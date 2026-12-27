@@ -62,6 +62,12 @@ export type HttpMonitorInput = CommonMonitorInput & {
   expectedText?: string;
   /** A certificate expiring within this many days is degraded. Zero never warns. */
   certExpiryDays?: number;
+  /**
+   * Whether the address is on a private network, so the check may go there.
+   * An address that says so by itself (`localhost`, `10.0.0.5`) needs no
+   * telling. Otherwise a check that ends up at a private address is refused.
+   */
+  allowPrivate?: boolean;
 };
 
 /** A TCP monitor: up while the port accepts connections. */
@@ -144,6 +150,11 @@ export type HttpMonitor = MonitorBase & {
   acceptedStatusCodes: string;
   expectedText: string | null;
   certExpiryDays: number;
+  /**
+   * Whether its owner said the address is inside a private network. An
+   * address that is itself a private one needs no saying, and has none.
+   */
+  allowPrivate: boolean;
 };
 
 export type TcpMonitor = MonitorBase & { type: "tcp"; host: string; port: number };
@@ -237,7 +248,12 @@ function parseHttpTarget(input: HttpMonitorInput): ParsedTarget {
   return {
     target: url && {
       type: "http",
-      config: { url: url.href, acceptedStatusCodes, expectedText },
+      config: {
+        url: url.href,
+        acceptedStatusCodes,
+        expectedText,
+        allowPrivate: input.allowPrivate === true,
+      },
     },
     defaultName: url?.host ?? "",
     certExpiryDays,
@@ -576,7 +592,13 @@ function toMonitor(row: MonitorRow): Monitor {
   const target = targetOf(row);
   switch (target.type) {
     case "http":
-      return { ...base, type: "http", ...target.config, certExpiryDays: row.certExpiryDays };
+      return {
+        ...base,
+        type: "http",
+        ...target.config,
+        allowPrivate: target.config.allowPrivate === true,
+        certExpiryDays: row.certExpiryDays,
+      };
     case "tcp":
       return { ...base, type: "tcp", ...target.config };
     case "postgres":

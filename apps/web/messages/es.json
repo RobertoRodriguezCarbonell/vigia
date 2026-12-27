@@ -87,6 +87,11 @@
         "help": "La dirección completa, empezando por http:// o https://.",
         "error": "Escribe una dirección completa que empiece por http:// o https://."
       },
+      "allowPrivate": {
+        "label": "Esta dirección está dentro de mi red privada",
+        "help": "Márcalo para un nombre de host interno. Sin marcar, un chequeo que acabe en una dirección privada se rechaza, para que un sitio de Internet no pueda mandar a Vigía dentro de tu red. Direcciones como localhost o 10.0.0.5 no lo necesitan.",
+        "error": "Márcalo solo para una dirección dentro de tu propia red."
+      },
       "host": {
         "label": "Host",
         "help": "Un nombre de host o una dirección IP, como db.example.com.",

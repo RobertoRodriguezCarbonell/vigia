@@ -219,6 +219,18 @@ describe("reading the new monitor form", () => {
     });
   });
 
+  it("says the address is inside a private network only when that is ticked", () => {
+    const ticked = readMonitorForm(form({ url: "https://intranet.example", allowPrivate: "on" }));
+    const unticked = readMonitorForm(form({ url: "https://example.com", allowPrivate: "" }));
+    const elsewhere = readMonitorForm(
+      form({ type: "tcp", host: "db.example.com", port: "5432", allowPrivate: "on" }),
+    );
+
+    expect(ticked).toEqual({ url: "https://intranet.example", allowPrivate: true });
+    expect(unticked).toEqual({ url: "https://example.com" });
+    expect(elsewhere).toEqual({ type: "tcp", host: "db.example.com", port: 5432 });
+  });
+
   it("reads a type it does not know as HTTP", () => {
     expect(readMonitorForm(form({ type: "smoke-signals", url: "https://example.com" }))).toEqual({
       url: "https://example.com",
