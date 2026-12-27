@@ -9,7 +9,14 @@ import { runDueMaintenance } from "./maintenance";
 export * from "./cadence";
 export * from "./history";
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
-export { type Incident, listIncidents, listLatestIncidents } from "./incidents";
+export {
+  type Incident,
+  type IncidentHistory,
+  listIncidentHistory,
+  listIncidents,
+  listLatestIncidents,
+  type MonitorIncident,
+} from "./incidents";
 export * from "./monitors";
 export * from "./settings";
 export * from "./uptime";

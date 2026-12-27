@@ -174,12 +174,35 @@
       "empty": "Todavía no hay comprobaciones."
     }
   },
+  "Incidents": {
+    "title": "Incidentes",
+    "back": "← Monitores",
+    "unreachable": "No se pudieron leer los incidentes. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "empty": "Ningún incidente hasta ahora. Se abre uno cuando un monitor cae y se cierra cuando se recupera.",
+    "started": "Empezó el <time></time>",
+    "open": {
+      "title": "{count, plural, one {Abiertos ahora · # incidente} other {Abiertos ahora · # incidentes}}",
+      "label": "Sigue caído"
+    },
+    "resolved": {
+      "title": "Resueltos",
+      "label": "Resuelto",
+      "empty": "Todavía no hay incidentes resueltos.",
+      "pastTheEnd": "No hay incidentes más antiguos."
+    },
+    "pages": {
+      "label": "Páginas de incidentes resueltos",
+      "newer": "← Más recientes",
+      "older": "Más antiguos →"
+    }
+  },
   "LanguageSwitcher": {
     "label": "Idioma",
     "en": "English",
     "es": "Español"
   },
   "Navigation": {
+    "incidents": "Incidentes",
     "notifications": "Avisos",
     "settings": "Ajustes",
     "signOut": "Salir"
