@@ -3,11 +3,13 @@ import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
 import { and, asc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
 import { closeOpenIncident, openIncident } from "./incidents";
+import { type CheckVerdict, judge, runSafely } from "./judge";
 import { runDueMaintenance } from "./maintenance";
 
 export * from "./cadence";
+export * from "./history";
 export type { CheckOutcome, CheckRequest, CheckRunner } from "./http";
-export { type Incident, listIncidents } from "./incidents";
+export { type Incident, listIncidents, listLatestIncidents } from "./incidents";
 export * from "./monitors";
 export * from "./settings";
 export * from "./uptime";
@@ -48,16 +50,8 @@ const MAX_CHECKS_PER_TICK = 50;
 const CHECK_CONCURRENCY = 10;
 /** How long a failed check waits before it is tried again. */
 const RETRY_DELAY_MS = 3_000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 type ClaimedMonitor = typeof schema.monitors.$inferSelect;
-
-/** What a check concluded once the monitor's thresholds were applied. */
-type CheckVerdict = {
-  status: schema.CheckStatus;
-  latencyMs: number | null;
-  message: string;
-};
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -169,22 +163,6 @@ function inTurns<T>(work: () => Promise<T>): () => Promise<T> {
   };
 }
 
-/** A check that throws is a failed check, not a failed tick. */
-async function runSafely(runCheck: CheckRunner, monitor: ClaimedMonitor): Promise<CheckOutcome> {
-  try {
-    return await runCheck({
-      type: monitor.type,
-      url: monitor.config.url,
-      timeoutMs: monitor.timeoutSeconds * 1000,
-      acceptedStatusCodes: monitor.config.acceptedStatusCodes,
-      expectedText: monitor.config.expectedText,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { status: "down", latencyMs: null, message };
-  }
-}
-
 /**
  * Tries a failed check again, a few seconds apart, and settles on the first
  * one that answers well. Null when a retry is due but the wait and the
@@ -196,38 +174,14 @@ async function checkWithRetries(
   timeLeftMs: () => number,
   monitor: ClaimedMonitor,
 ): Promise<CheckOutcome | null> {
-  let outcome = await runSafely(runCheck, monitor);
+  const settings = { ...monitor.config, timeoutSeconds: monitor.timeoutSeconds };
+  let outcome = await runSafely(runCheck, settings);
   for (let retry = 0; retry < monitor.retries && outcome.status === "down"; retry++) {
     if (timeLeftMs() < RETRY_DELAY_MS + monitor.timeoutSeconds * 1000) return null;
     await wait(RETRY_DELAY_MS);
-    outcome = await runSafely(runCheck, monitor);
+    outcome = await runSafely(runCheck, settings);
   }
   return outcome;
-}
-
-/** Applies the monitor's thresholds: a service that answers slowly, or whose certificate is about to expire, is degraded. */
-function judge(monitor: ClaimedMonitor, outcome: CheckOutcome, now: Date): CheckVerdict {
-  const { status, latencyMs, message } = outcome;
-  if (status === "down") return { status, latencyMs, message };
-
-  const warnings: string[] = [];
-  if (
-    monitor.slowThresholdMs !== null &&
-    latencyMs !== null &&
-    latencyMs > monitor.slowThresholdMs
-  ) {
-    warnings.push(`slower than ${monitor.slowThresholdMs} ms`);
-  }
-  if (outcome.certificateExpiresAt) {
-    const msLeft = outcome.certificateExpiresAt.getTime() - now.getTime();
-    if (msLeft <= monitor.certExpiryDays * DAY_MS) {
-      const daysLeft = Math.floor(msLeft / DAY_MS);
-      const when = daysLeft < 1 ? "less than a day" : daysLeft === 1 ? "1 day" : `${daysLeft} days`;
-      warnings.push(`the certificate expires in ${when}`);
-    }
-  }
-  if (warnings.length === 0) return { status: "up", latencyMs, message };
-  return { status: "degraded", latencyMs, message: `${message}, but ${warnings.join(" and ")}` };
 }
 
 /**

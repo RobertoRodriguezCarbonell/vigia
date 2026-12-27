@@ -20,7 +20,14 @@ export type MonitorFormState = {
   channelIds: string[];
   /** True when the monitor was valid but could not be saved. */
   notSaved: boolean;
+  /** What trying the settings out found, when that is what was asked for. */
+  test?: { status: "up" | "degraded" | "down"; latencyMs: number | null; message: string };
 };
+
+/** Whether the form was sent with the button that tries the settings out, not the one that saves them. */
+export function isTest(formData: FormData): boolean {
+  return formData.get("intent") === "test";
+}
 
 /** The text typed in each field, exactly as submitted. */
 export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {

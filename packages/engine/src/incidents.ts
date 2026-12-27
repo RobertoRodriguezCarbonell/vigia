@@ -1,5 +1,5 @@
 import { type Database, schema } from "@vigia/db";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 /** The database, or a transaction on it. */
 export type Executor = Pick<Database, "insert" | "update" | "select">;
@@ -50,4 +50,27 @@ export async function listIncidents(db: Database, monitorId: string): Promise<In
     .from(schema.incidents)
     .where(eq(schema.incidents.monitorId, monitorId))
     .orderBy(asc(schema.incidents.startedAt), asc(schema.incidents.id));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A monitor's latest incidents, newest first. */
+export async function listLatestIncidents(
+  db: Database,
+  monitorId: string,
+  limit: number,
+): Promise<Incident[]> {
+  // An id that is not one matches nothing; asking the database would be an error.
+  if (!UUID.test(monitorId)) return [];
+  return db
+    .select({
+      startedAt: schema.incidents.startedAt,
+      resolvedAt: schema.incidents.resolvedAt,
+      durationSeconds: schema.incidents.durationSeconds,
+      reason: schema.incidents.reason,
+    })
+    .from(schema.incidents)
+    .where(eq(schema.incidents.monitorId, monitorId))
+    .orderBy(desc(schema.incidents.startedAt), desc(schema.incidents.id))
+    .limit(limit);
 }

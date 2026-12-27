@@ -5,15 +5,15 @@ import {
   listUptime,
   type Monitor,
   type Uptime,
-  uptimePeriods,
 } from "@vigia/engine";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { AvailabilityFigures } from "@/components/availability-figures";
 import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { intervalUnit, largestUnit, roundDownAvailability } from "@/lib/figures";
+import { intervalUnit, largestUnit } from "@/lib/figures";
 
 // Always rendered per request: it shows live status.
 export const dynamic = "force-dynamic";
@@ -106,7 +106,12 @@ export default async function DashboardPage() {
                 <li key={monitor.id} className="flex flex-col gap-3 py-4">
                   <div className="flex items-center justify-between gap-6">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate font-medium">{monitor.name}</span>
+                      <Link
+                        href={`/monitors/${monitor.id}`}
+                        className="truncate font-medium underline-offset-4 hover:underline"
+                      >
+                        {monitor.name}
+                      </Link>
                       <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
                       {monitor.status !== "paused" &&
                         (checked.slower ? (
@@ -162,36 +167,7 @@ export default async function DashboardPage() {
                       )}
                     </div>
                   </div>
-                  {uptime && (
-                    <dl
-                      aria-label={t("availability.label")}
-                      className="grid grid-cols-4 gap-4 text-sm"
-                    >
-                      {uptimePeriods.map((period) => {
-                        const share = uptime.availability[period];
-                        return (
-                          <div key={period} className="flex flex-col gap-0.5">
-                            <dt className="text-muted">{t(`availability.${period}`)}</dt>
-                            <dd className="font-mono tabular-nums">
-                              {share === null ? (
-                                <>
-                                  <span aria-hidden className="text-muted">
-                                    —
-                                  </span>
-                                  <span className="sr-only">{t("availability.noData")}</span>
-                                </>
-                              ) : (
-                                format.number(roundDownAvailability(share), {
-                                  style: "percent",
-                                  maximumFractionDigits: 2,
-                                })
-                              )}
-                            </dd>
-                          </div>
-                        );
-                      })}
-                    </dl>
-                  )}
+                  {uptime && <AvailabilityFigures availability={uptime.availability} />}
                 </li>
               );
             })}
