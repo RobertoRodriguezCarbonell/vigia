@@ -111,6 +111,30 @@ down saying their connection string cannot be read: edit them and type it
 again. Give Vigía a user that can only connect; it needs no access to your
 data.
 
+### Where a website check may go
+
+You can point a monitor at your own network on purpose: `localhost`, a
+`10.x` or `192.168.x` address, an internal host name. That is allowed, and so
+are redirects among such addresses.
+
+What a check does not do is end up somewhere you did not choose:
+
+- **A redirect from the internet into a private network is not followed.** A
+  site you monitor cannot send the check to `http://10.0.0.5/admin` or to
+  `localhost`. The check is stored as down, and its message says why.
+- **Link-local and cloud metadata addresses are never reached**, as a
+  monitor's address or as a redirect: `169.254.0.0/16` (where
+  `169.254.169.254` hands out a cloud machine's credentials), `fe80::/10`, and
+  the metadata addresses of other providers.
+- **Redirects are followed five times at most**, and only to `http` or `https`
+  addresses.
+- All of this is judged on the IP address the connection is made to, not on
+  the name: a host name that resolves to one of those addresses is refused
+  like the address itself.
+
+This covers website monitors. A TCP, Postgres, Redis or DNS monitor connects
+only to the address you gave it, and follows nothing.
+
 A heartbeat monitor works the other way round: it checks nothing, and waits
 to be called. It is for things that run on a schedule, such as a backup or a
 nightly job. Its page shows an address of its own, which the job calls when it

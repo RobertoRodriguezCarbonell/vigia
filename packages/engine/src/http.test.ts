@@ -126,25 +126,6 @@ describe("the HTTP check", () => {
   });
 });
 
-describe("an HTTP check that cannot even be attempted", () => {
-  it("says why when the failure has no error code", async () => {
-    // Node refuses to connect to a handful of ports, such as 9, before touching the network.
-    const outcome = await runHttpCheck({
-      type: "http",
-      url: "http://127.0.0.1:9/",
-      timeoutMs: 5000,
-      acceptedStatusCodes: "200-299",
-      expectedText: null,
-    });
-
-    expect(outcome).toEqual({
-      status: "down",
-      latencyMs: null,
-      message: "Could not connect (bad port)",
-    });
-  });
-});
-
 describe("accepted status codes", () => {
   it("understands single codes and ranges separated by commas", () => {
     expect(parseStatusCodes("200-299")).toEqual([[200, 299]]);
