@@ -17,6 +17,14 @@ export async function SiteHeader() {
       <div className="flex flex-wrap items-center gap-3">
         {signedIn && (
           <Link
+            href="/notifications"
+            className="px-1 text-sm text-muted transition-colors hover:text-ink"
+          >
+            {t("notifications")}
+          </Link>
+        )}
+        {signedIn && (
+          <Link
             href="/settings"
             className="px-1 text-sm text-muted transition-colors hover:text-ink"
           >

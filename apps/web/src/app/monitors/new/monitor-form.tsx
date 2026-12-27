@@ -18,10 +18,16 @@ type Limits = {
   maxCertExpiryDays: number;
 };
 
-export function MonitorForm(props: { defaults: MonitorFormState["values"]; limits: Limits }) {
+export function MonitorForm(props: {
+  defaults: MonitorFormState["values"];
+  limits: Limits;
+  /** The channels that can hear about the monitor. All start ticked. */
+  channels: { id: string; name: string }[];
+}) {
   const t = useTranslations("NewMonitor");
   const [state, formAction, pending] = useActionState(addMonitor, {
     values: props.defaults,
+    channelIds: props.channels.map((channel) => channel.id),
     invalid: [],
     notSaved: false,
   });
@@ -66,6 +72,37 @@ export function MonitorForm(props: { defaults: MonitorFormState["values"]; limit
         {field("slowThresholdMs", { inputMode: "numeric" })}
         {field("certExpiryDays", { inputMode: "numeric" })}
       </div>
+
+      <fieldset aria-describedby="channelIds-help" className="flex flex-col gap-3">
+        <legend className="text-sm font-medium">{t("channels.label")}</legend>
+        <p id="channelIds-help" className="mt-1.5 text-sm text-muted">
+          {props.channels.length > 0
+            ? t("channels.help")
+            : t.rich("channels.none", {
+                link: (chunks) => (
+                  <Link href="/notifications" className="underline hover:text-ink">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+        </p>
+        {props.channels.length > 0 && (
+          <div className="flex flex-col divide-y divide-line rounded-md border border-line">
+            {props.channels.map((channel) => (
+              <label key={channel.id} className="flex cursor-pointer items-center gap-3 px-4 py-3">
+                <input
+                  type="checkbox"
+                  name="channelIds"
+                  value={channel.id}
+                  defaultChecked={state.channelIds.includes(channel.id)}
+                  className="size-4 accent-ink"
+                />
+                <span className="truncate">{channel.name}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
 
       {state.notSaved && (
         <p role="alert" className="text-sm text-down">

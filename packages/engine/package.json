@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@vigia/db": "workspace:*",
+    "@vigia/notify": "workspace:*",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {

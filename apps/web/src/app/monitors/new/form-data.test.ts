@@ -50,6 +50,17 @@ describe("reading the new monitor form", () => {
     expect(input.intervalSeconds).toBeNaN();
   });
 
+  it("reads the channels that were ticked", () => {
+    const data = form({ url: "https://example.com" });
+    data.append("channelIds", "channel-1");
+    data.append("channelIds", "channel-2");
+
+    expect(readMonitorForm(data)).toEqual({
+      url: "https://example.com",
+      channelIds: ["channel-1", "channel-2"],
+    });
+  });
+
   it("treats a missing URL as empty", () => {
     expect(readMonitorForm(form({}))).toEqual({ url: "" });
   });

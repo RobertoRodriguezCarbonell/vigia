@@ -1,4 +1,5 @@
 import { type Database, schema } from "@vigia/db";
+import { deliverDueNotifications, enqueueNotifications } from "@vigia/notify";
 import { and, asc, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { type CheckOutcome, type CheckRunner, runHttpCheck } from "./http";
 import { closeOpenIncident, openIncident } from "./incidents";
@@ -51,10 +52,10 @@ type CheckVerdict = {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Runs one pass of the engine: records that it ran, then checks every monitor
- * that is due. A failed check is retried before the monitor counts as down, so
- * an outage is confirmed within a single tick. Safe to run from several places
- * at once.
+ * Runs one pass of the engine: records that it ran, checks every monitor that
+ * is due, then sends the notifications that are waiting. A failed check is
+ * retried before the monitor counts as down, so an outage is confirmed within
+ * a single tick. Safe to run from several places at once.
  */
 export async function runTick(db: Database, options: TickOptions): Promise<TickSummary> {
   const now = options.now ?? new Date();
@@ -68,6 +69,8 @@ export async function runTick(db: Database, options: TickOptions): Promise<TickS
     const outcome = await checkWithRetries(runCheck, wait, monitor);
     await storeVerdict(db, monitor.id, judge(monitor, outcome, now), now);
   });
+  // After the checks, so a change found by this tick is announced by this tick.
+  await deliverDueNotifications(db, { now });
   return { checked: claimed.length };
 }
 
@@ -150,8 +153,24 @@ function judge(monitor: ClaimedMonitor, outcome: CheckOutcome, now: Date): Check
 }
 
 /**
+ * What to tell the channels about a change of state, if anything. Only
+ * changes are announced, never a check that confirms what was already known,
+ * and a first check that finds the monitor up is not news.
+ */
+function eventFor(
+  previous: schema.MonitorStatus,
+  next: schema.CheckStatus,
+): schema.NotificationEvent | null {
+  if (next === previous) return null;
+  if (next === "down" || next === "degraded") return next;
+  return previous === "down" || previous === "degraded" ? "recovered" : null;
+}
+
+/**
  * Saves the result and moves the monitor to its new state. Going down opens an
- * incident; any other result closes the one that was open.
+ * incident; any other result closes the one that was open. A change of state
+ * queues its notifications in the same transaction, so there is one exactly
+ * when there is a change.
  */
 async function storeVerdict(
   db: Database,
@@ -160,7 +179,16 @@ async function storeVerdict(
   now: Date,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const updated = await tx
+    // Locked, so the state this result is compared with cannot change underneath.
+    const [monitor] = await tx
+      .select()
+      .from(schema.monitors)
+      .where(eq(schema.monitors.id, monitorId))
+      .for("update");
+    // Paused (or deleted) while the check was running: the result is no longer wanted.
+    if (!monitor || monitor.status === "paused") return;
+
+    await tx
       .update(schema.monitors)
       .set({
         status: verdict.status,
@@ -168,16 +196,34 @@ async function storeVerdict(
         lastLatencyMs: verdict.latencyMs,
         lastMessage: verdict.message,
       })
-      .where(and(eq(schema.monitors.id, monitorId), ne(schema.monitors.status, "paused")))
-      .returning({ id: schema.monitors.id });
-    // Paused (or deleted) while the check was running: the result is no longer wanted.
-    if (updated.length === 0) return;
+      .where(eq(schema.monitors.id, monitorId));
 
     await tx.insert(schema.checkResults).values({ monitorId, ...verdict, checkedAt: now });
     if (verdict.status === "down") {
       await openIncident(tx, monitorId, verdict.message, now);
     } else {
       await closeOpenIncident(tx, monitorId, now);
+    }
+
+    const event = eventFor(monitor.status, verdict.status);
+    if (event) {
+      await enqueueNotifications(
+        tx,
+        {
+          event,
+          monitor: {
+            id: monitor.id,
+            name: monitor.name,
+            type: monitor.type,
+            url: monitor.config.url,
+          },
+          status: verdict.status,
+          previousStatus: monitor.status,
+          message: verdict.message,
+          occurredAt: now.toISOString(),
+        },
+        { now },
+      );
     }
   });
 }

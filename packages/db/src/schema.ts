@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -109,6 +110,87 @@ export const incidents = pgTable(
     uniqueIndex("incidents_one_open_per_monitor_idx")
       .on(table.monitorId)
       .where(sql`${table.resolvedAt} is null`),
+  ],
+);
+
+export type ChannelType = "webhook";
+
+/** Where a webhook channel sends its notifications. */
+export type WebhookChannelConfig = {
+  url: string;
+};
+
+/** Somewhere notifications are sent. Each type has its own adapter in `@vigia/notify`. */
+export const notificationChannels = pgTable("notification_channels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  type: text("type").$type<ChannelType>().notNull(),
+  config: jsonb("config").$type<WebhookChannelConfig>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+});
+
+/** Which channels hear about which monitors. */
+export const monitorChannels = pgTable(
+  "monitor_channels",
+  {
+    monitorId: uuid("monitor_id")
+      .notNull()
+      .references(() => monitors.id, { onDelete: "cascade" }),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.monitorId, table.channelId] }),
+    index("monitor_channels_channel_id_idx").on(table.channelId),
+  ],
+);
+
+/** The state changes worth telling someone about. */
+export type NotificationEvent = "down" | "recovered" | "degraded";
+
+/** What happened, as it was when it happened. Stored so every retry says the same thing. */
+export type Notification = {
+  event: NotificationEvent;
+  monitor: { id: string; name: string; type: MonitorType; url: string };
+  status: CheckStatus;
+  previousStatus: MonitorStatus;
+  /** What the check said. */
+  message: string;
+  /** ISO 8601, in UTC. */
+  occurredAt: string;
+};
+
+/**
+ * `pending` until it is sent or given up on, so it also covers the wait
+ * between retries. `failed` is final: every attempt was used up.
+ */
+export type DeliveryStatus = "pending" | "delivered" | "failed";
+
+/** One row per notification per channel, with how sending it went. */
+export const notificationDeliveries = pgTable(
+  "notification_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: "cascade" }),
+    /** Null once the monitor is deleted; the notification keeps its name. */
+    monitorId: uuid("monitor_id").references(() => monitors.id, { onDelete: "set null" }),
+    notification: jsonb("notification").$type<Notification>().notNull(),
+    status: text("status").$type<DeliveryStatus>().notNull().default("pending"),
+    /** How many times sending was tried. */
+    attempts: integer("attempts").notNull().default(0),
+    /** When to try next. A tick claims the delivery by pushing this into the future. */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true, mode: "date" }).notNull(),
+    /** Why the last attempt failed, or null if none has. */
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [
+    index("notification_deliveries_due_idx").on(table.status, table.nextAttemptAt),
+    index("notification_deliveries_channel_created_at_idx").on(table.channelId, table.createdAt),
   ],
 );
 

@@ -43,6 +43,13 @@
       "when": 1798247826407,
       "tag": "0005_right_mariko_yashida",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798295136313,
+      "tag": "0006_burly_cammi",
+      "breakpoints": true
     }
   ]
 }

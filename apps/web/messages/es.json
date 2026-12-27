@@ -75,6 +75,11 @@
         "help": "La web se muestra como degradada cuando a su certificado le quedan estos días o menos. Con 0 no se avisa.",
         "error": "Escribe un número entero entre 0 y {maxCertExpiryDays}."
       }
+    },
+    "channels": {
+      "label": "Avisar por",
+      "help": "Estos canales reciben un aviso cuando el sitio cae, se degrada o se recupera.",
+      "none": "Todavía no hay canales de aviso. <link>Añade uno</link> para enterarte cuando el sitio caiga."
     }
   },
   "LanguageSwitcher": {
@@ -83,6 +88,7 @@
     "es": "Español"
   },
   "Navigation": {
+    "notifications": "Avisos",
     "settings": "Ajustes",
     "signOut": "Salir"
   },
@@ -173,5 +179,39 @@
     "cancel": "Cancelar",
     "notSaved": "No se pudo cambiar la contraseña. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
     "tooManyAttempts": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo."
+  },
+  "Notifications": {
+    "title": "Avisos",
+    "intro": "Vigía avisa a tus canales cuando un monitor cae, se degrada o se recupera. Solo en esos cambios, nunca una vez por cada chequeo fallido.",
+    "unreachable": "No se han podido leer los canales. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "channelsTitle": "Canales",
+    "empty": "Todavía no hay canales. Añade un webhook aquí abajo.",
+    "addTitle": "Añadir un webhook",
+    "addIntro": "Vigía envía una petición POST con el cambio en JSON a la dirección que indiques. Una respuesta 2xx cuenta como entregada; cualquier otra se reintenta hasta cuatro veces más durante las horas siguientes, esperando cada vez más.",
+    "fields": {
+      "url": {
+        "label": "Dirección",
+        "help": "La dirección completa que recibirá los avisos, empezando por http:// o https://.",
+        "error": "Escribe una dirección completa que empiece por http:// o https://."
+      },
+      "name": {
+        "label": "Nombre",
+        "help": "Opcional. Si lo dejas en blanco, se usa el dominio de la dirección.",
+        "error": "Usa un nombre más corto, de hasta {maxNameLength} caracteres."
+      }
+    },
+    "monitors": {
+      "label": "Monitores de los que avisa",
+      "none": "Todavía no hay monitores. Podrás elegir este canal al añadir uno."
+    },
+    "submit": "Añadir webhook",
+    "submitting": "Añadiendo…",
+    "added": "Webhook añadido",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "notSaved": "No se ha podido guardar. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "delete": "Eliminar",
+    "deleteConfirm": "¿Eliminar el canal «{name}»? Los avisos que aún no ha enviado se pierden."
   }
 }
