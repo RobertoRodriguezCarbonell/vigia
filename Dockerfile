@@ -18,6 +18,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 FROM node:24-alpine AS runner
+LABEL org.opencontainers.image.title="Vigía" \
+      org.opencontainers.image.description="Self-hosted uptime monitor: web app and worker in one image" \
+      org.opencontainers.image.source="https://github.com/RobertoRodriguezCarbonell/vigia" \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \

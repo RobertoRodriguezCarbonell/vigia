@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { Database } from "@vigia/db";
+import { type Database, schema } from "@vigia/db";
 import { createTestDatabase } from "@vigia/db/testing";
 import {
   type CheckOutcome,
@@ -12,6 +12,7 @@ import {
 } from "@vigia/engine";
 import { E2E_PORT } from "../playwright.config";
 import { sample } from "./sample";
+import { seedShowcase } from "./showcase";
 
 // Starts the app for the browser tests, on a database made here with sample
 // data: a status page with three services (one working, one down, one with
@@ -22,6 +23,8 @@ const rootEnvFile = path.join(import.meta.dirname, "../../../.env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SECRET = "a-secret-for-browser-tests-of-at-least-32-characters";
+const SAMPLE_INTERVAL_SECONDS = 6 * 60 * 60;
 
 const up: CheckOutcome = { status: "up", latencyMs: 40, message: "HTTP 200" };
 const down: CheckOutcome = {
@@ -97,6 +100,13 @@ async function seed(db: Database): Promise<void> {
     [sample.services.degraded]: slow,
   });
 
+  // The sample is as it should be. Its monitors are not due again for hours,
+  // so a tick run by a test leaves them as they are.
+  await db.update(schema.monitors).set({
+    intervalSeconds: SAMPLE_INTERVAL_SECONDS,
+    nextCheckAt: new Date(now.getTime() + SAMPLE_INTERVAL_SECONDS * 1000),
+  });
+
   await setStatusPageLogo(db, LOGO);
   await saveStatusPage(db, {
     enabled: true,
@@ -108,8 +118,12 @@ async function seed(db: Database): Promise<void> {
 // A throwaway database, as the other tests make: on the Postgres of
 // TEST_DATABASE_URL, or else of DATABASE_URL. Always the same one, made anew:
 // this script is stopped without warning, so it cannot count on dropping it.
-const database = await createTestDatabase({ name: "vigia_e2e" });
-await seed(database.db);
+// With --showcase it is the installation of the README's pictures instead.
+const forPictures = process.argv.includes("--showcase");
+const database = await createTestDatabase({ name: forPictures ? "vigia_showcase" : "vigia_e2e" });
+// What seals stored credentials while the sample is made is what opens them in the app.
+process.env.VIGIA_SECRET = SECRET;
+await (forPictures ? seedShowcase(database.db) : seed(database.db));
 
 const app = spawn(
   process.execPath,
@@ -125,8 +139,9 @@ const app = spawn(
     env: {
       ...process.env,
       DATABASE_URL: database.url,
-      VIGIA_SECRET: "a-secret-for-browser-tests-of-at-least-32-characters",
+      VIGIA_SECRET: SECRET,
       VIGIA_SETUP_CODE: sample.setupCode,
+      VIGIA_TICK_SECRET: sample.tickSecret,
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },
