@@ -6,8 +6,8 @@ export type {
   SendOptions,
 } from "./adapter";
 export {
-  adapters,
   attachChannels,
+  CHANNEL_TYPES,
   type Channel,
   type ChannelInput,
   type CreateChannelResult,
@@ -16,6 +16,7 @@ export {
   listChannels,
   MAX_CHANNEL_NAME_LENGTH,
   setChannelMonitors,
+  setMonitorChannels,
 } from "./channels";
 export {
   type DeliverOptions,
@@ -24,5 +25,9 @@ export {
   deliverDueNotifications,
   enqueueNotifications,
   listDeliveries,
+  listRecentDeliveries,
+  type RecentDelivery,
+  sendTestNotification,
+  type TestResult,
 } from "./deliveries";
-export { webhookAdapter } from "./webhook";
+export { MAX_EMAIL_RECIPIENTS } from "./email";

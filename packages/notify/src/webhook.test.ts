@@ -32,7 +32,7 @@ describe("the webhook channel", () => {
   });
 
   const send = (url: string, timeoutMs = 5000) =>
-    webhookAdapter.send({ url }, notification, { timeoutMs });
+    webhookAdapter.send({ url }, notification, { timeoutMs, locale: "en" });
 
   it("posts the notification as JSON", async () => {
     await send(receiver.url);

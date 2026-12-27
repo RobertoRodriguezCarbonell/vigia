@@ -1,15 +1,31 @@
 import { type Database, schema } from "@vigia/db";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { ChannelAdapter } from "./adapter";
-import { webhookAdapter } from "./webhook";
+import { type EmailChannelConfig, emailAdapter } from "./email";
+import { open, seal } from "./secrets";
+import { type WebhookChannelConfig, webhookAdapter } from "./webhook";
 
 /** The database, or a transaction on it. */
 export type Executor = Pick<Database, "insert" | "update" | "select" | "delete">;
 
+type ChannelConfigs = { webhook: WebhookChannelConfig; email: EmailChannelConfig };
+
 /** One adapter per kind of channel. A new kind of channel is a new entry here. */
-export const adapters: Record<schema.ChannelType, ChannelAdapter<schema.WebhookChannelConfig>> = {
+const adapters: { [Type in schema.ChannelType]: ChannelAdapter<ChannelConfigs[Type]> } = {
   webhook: webhookAdapter,
+  email: emailAdapter,
 };
+
+export const CHANNEL_TYPES = Object.keys(adapters) as schema.ChannelType[];
+
+/**
+ * The adapter of a kind of channel, for code that handles any kind. Its
+ * settings are opaque here: they come from `readConfig` or from `openConfig`.
+ */
+export const adapterFor = (type: schema.ChannelType) => adapters[type] as ChannelAdapter<unknown>;
+
+/** The stored settings of a channel, or null when they cannot be read with this VIGIA_SECRET. */
+export const openConfig = (channel: { config: string }): unknown => open(channel.config);
 
 export const MAX_CHANNEL_NAME_LENGTH = 100;
 
@@ -34,12 +50,16 @@ export type Channel = {
   id: string;
   name: string;
   type: schema.ChannelType;
-  config: schema.WebhookChannelConfig;
+  /**
+   * Where it sends, in a line that is safe to show. Null when its settings
+   * cannot be read: VIGIA_SECRET is not the one they were saved with.
+   */
+  destination: string | null;
   /** The monitors it hears about. */
   monitorIds: string[];
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ids come from forms: anything that is not an id is dropped before it reaches the database. */
 const onlyIds = (ids: string[]) => [...new Set(ids.filter((id) => UUID.test(id)))];
 
@@ -50,17 +70,18 @@ export async function createChannel(
   options: { now?: Date } = {},
 ): Promise<CreateChannelResult> {
   const now = options.now ?? new Date();
-  const read = adapters[input.type].readConfig(input.config);
+  const read = adapterFor(input.type).readConfig(input.config);
   const name = input.name?.trim() || (read.ok ? read.defaultName : "");
 
   const invalid = read.ok ? [] : [...read.invalid];
   if (name.length > MAX_CHANNEL_NAME_LENGTH) invalid.unshift("name");
   if (!read.ok || invalid.length > 0) return { ok: false, invalid };
+  const config = seal(read.config);
 
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(schema.notificationChannels)
-      .values({ name, type: input.type, config: read.config, createdAt: now })
+      .values({ name, type: input.type, config, createdAt: now })
       .returning({ id: schema.notificationChannels.id });
     const id = (created as { id: string }).id;
     await attachMonitors(tx, id, input.monitorIds ?? []);
@@ -77,13 +98,18 @@ export async function listChannels(db: Database): Promise<Channel[]> {
       .orderBy(asc(schema.notificationChannels.createdAt), asc(schema.notificationChannels.id)),
     db.select().from(schema.monitorChannels).orderBy(asc(schema.monitorChannels.monitorId)),
   ]);
-  return channels.map((channel) => ({
-    id: channel.id,
-    name: channel.name,
-    type: channel.type,
-    config: channel.config,
-    monitorIds: links.filter((link) => link.channelId === channel.id).map((link) => link.monitorId),
-  }));
+  return channels.map((channel) => {
+    const config = openConfig(channel);
+    return {
+      id: channel.id,
+      name: channel.name,
+      type: channel.type,
+      destination: config === null ? null : adapterFor(channel.type).describe(config),
+      monitorIds: links
+        .filter((link) => link.channelId === channel.id)
+        .map((link) => link.monitorId),
+    };
+  });
 }
 
 /** Deletes a channel, and with it what it was still due to send. */
@@ -102,6 +128,26 @@ export async function setChannelMonitors(
   await db.transaction(async (tx) => {
     await tx.delete(schema.monitorChannels).where(eq(schema.monitorChannels.channelId, channelId));
     await attachMonitors(tx, channelId, monitorIds);
+  });
+}
+
+/** Replaces the channels that hear about a monitor. Ones that do not exist are ignored. */
+export async function setMonitorChannels(
+  db: Database,
+  monitorId: string,
+  channelIds: string[],
+): Promise<void> {
+  if (!UUID.test(monitorId)) return;
+  await db.transaction(async (tx) => {
+    // Locked, so the monitor cannot be deleted halfway and leave the insert without one.
+    const [monitor] = await tx
+      .select({ id: schema.monitors.id })
+      .from(schema.monitors)
+      .where(eq(schema.monitors.id, monitorId))
+      .for("update");
+    if (!monitor) return;
+    await tx.delete(schema.monitorChannels).where(eq(schema.monitorChannels.monitorId, monitorId));
+    await attachChannels(tx, monitorId, channelIds);
   });
 }
 

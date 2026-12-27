@@ -113,19 +113,18 @@ export const incidents = pgTable(
   ],
 );
 
-export type ChannelType = "webhook";
-
-/** Where a webhook channel sends its notifications. */
-export type WebhookChannelConfig = {
-  url: string;
-};
+export type ChannelType = "webhook" | "email";
 
 /** Somewhere notifications are sent. Each type has its own adapter in `@vigia/notify`. */
 export const notificationChannels = pgTable("notification_channels", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   type: text("type").$type<ChannelType>().notNull(),
-  config: jsonb("config").$type<WebhookChannelConfig>().notNull(),
+  /**
+   * The settings of the channel, encrypted: they hold passwords and addresses
+   * that work as one. Only `@vigia/notify` seals and opens them.
+   */
+  config: text("config").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
 });
 
@@ -146,8 +145,8 @@ export const monitorChannels = pgTable(
   ],
 );
 
-/** The state changes worth telling someone about. */
-export type NotificationEvent = "down" | "recovered" | "degraded";
+/** The state changes worth telling someone about, and `test`: the user asking a channel to prove it works. */
+export type NotificationEvent = "down" | "recovered" | "degraded" | "test";
 
 /** What happened, as it was when it happened. Stored so every retry says the same thing. */
 export type Notification = {
@@ -175,7 +174,7 @@ export const notificationDeliveries = pgTable(
     channelId: uuid("channel_id")
       .notNull()
       .references(() => notificationChannels.id, { onDelete: "cascade" }),
-    /** Null once the monitor is deleted; the notification keeps its name. */
+    /** Null once the monitor is deleted, and for a test; the notification keeps the name. */
     monitorId: uuid("monitor_id").references(() => monitors.id, { onDelete: "set null" }),
     notification: jsonb("notification").$type<Notification>().notNull(),
     status: text("status").$type<DeliveryStatus>().notNull().default("pending"),

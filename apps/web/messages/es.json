@@ -20,7 +20,8 @@
     "databaseHelp": "Comprueba que la base de datos está en marcha y que DATABASE_URL está definida.",
     "engineNeverRan": "El motor todavía no se ha ejecutado",
     "engineHelp": "Arranca el worker para que se ejecuten las comprobaciones.",
-    "engineLastRan": "Última ejecución del motor {when}"
+    "engineLastRan": "Última ejecución del motor {when}",
+    "notifications": "Avisos"
   },
   "NewMonitor": {
     "title": "Añadir un monitor",
@@ -185,33 +186,119 @@
     "intro": "Vigía avisa a tus canales cuando un monitor cae, se degrada o se recupera. Solo en esos cambios, nunca una vez por cada chequeo fallido.",
     "unreachable": "No se han podido leer los canales. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
     "channelsTitle": "Canales",
-    "empty": "Todavía no hay canales. Añade un webhook aquí abajo.",
-    "addTitle": "Añadir un webhook",
-    "addIntro": "Vigía envía una petición POST con el cambio en JSON a la dirección que indiques. Una respuesta 2xx cuenta como entregada; cualquier otra se reintenta hasta cuatro veces más durante las horas siguientes, esperando cada vez más.",
+    "empty": "Todavía no hay canales. Añade uno aquí abajo.",
+    "addTitle": "Añadir un canal",
+    "addIntro": "Un aviso que no sale se reintenta hasta cuatro veces más durante las horas siguientes, esperando cada vez más.",
+    "type": {
+      "label": "Tipo de canal",
+      "email": "Email",
+      "webhook": "Webhook",
+      "help": {
+        "email": "Vigía envía un email a través de tu servidor de correo (SMTP). Sirve cualquier proveedor.",
+        "webhook": "Vigía envía una petición POST con el cambio en JSON a la dirección que indiques. Una respuesta 2xx cuenta como entregada."
+      }
+    },
     "fields": {
+      "to": {
+        "label": "Enviar a",
+        "help": "Una o varias direcciones de email, separadas por comas.",
+        "error": "Escribe entre 1 y {maxRecipients} direcciones de email, separadas por comas."
+      },
+      "from": {
+        "label": "Remitente",
+        "help": "La dirección desde la que salen los emails. Tu servidor de correo debe permitirla.",
+        "error": "Escribe una dirección de email."
+      },
+      "host": {
+        "label": "Servidor de correo",
+        "help": "El servidor SMTP de tu proveedor.",
+        "error": "Escribe el nombre del servidor, sin espacios."
+      },
+      "port": {
+        "label": "Puerto",
+        "help": "Normalmente 587, o 465 con TLS.",
+        "error": "Escribe un puerto entre 1 y 65535."
+      },
+      "security": {
+        "label": "Seguridad de la conexión",
+        "help": "Usa la que indique tu proveedor para ese puerto. Sin cifrado, la contraseña viaja en claro.",
+        "options": {
+          "starttls": "STARTTLS (normalmente puerto 587)",
+          "tls": "TLS (normalmente puerto 465)",
+          "none": "Ninguna"
+        }
+      },
+      "username": {
+        "label": "Usuario",
+        "help": "Déjalo en blanco si el servidor no pide iniciar sesión.",
+        "error": "Escribe el usuario que corresponde a la contraseña."
+      },
+      "password": {
+        "label": "Contraseña",
+        "help": "Se guarda cifrada. No se vuelve a mostrar.",
+        "error": "Escribe la contraseña que corresponde al usuario."
+      },
+      "name": {
+        "label": "Nombre",
+        "help": "Opcional. Si lo dejas en blanco, el canal toma el nombre de su destino.",
+        "error": "Usa un nombre más corto, de hasta {maxNameLength} caracteres."
+      },
       "url": {
         "label": "Dirección",
         "help": "La dirección completa que recibirá los avisos, empezando por http:// o https://.",
         "error": "Escribe una dirección completa que empiece por http:// o https://."
-      },
-      "name": {
-        "label": "Nombre",
-        "help": "Opcional. Si lo dejas en blanco, se usa el dominio de la dirección.",
-        "error": "Usa un nombre más corto, de hasta {maxNameLength} caracteres."
       }
     },
     "monitors": {
       "label": "Monitores de los que avisa",
       "none": "Todavía no hay monitores. Podrás elegir este canal al añadir uno."
     },
-    "submit": "Añadir webhook",
+    "submit": "Añadir canal",
     "submitting": "Añadiendo…",
-    "added": "Webhook añadido",
+    "added": "Canal añadido",
     "save": "Guardar",
     "saving": "Guardando…",
     "saved": "Guardado",
     "notSaved": "No se ha podido guardar. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
     "delete": "Eliminar",
-    "deleteConfirm": "¿Eliminar el canal «{name}»? Los avisos que aún no ha enviado se pierden."
+    "deleteConfirm": "¿Eliminar el canal «{name}»? Los avisos que aún no ha enviado se pierden.",
+    "unreadable": "Vigía no puede leer los ajustes de este canal: VIGIA_SECRET no es la clave con la que se guardaron. Vuelve a poner el valor anterior, o elimina el canal y añádelo de nuevo.",
+    "test": {
+      "send": "Enviar prueba",
+      "sending": "Enviando…",
+      "sent": "Prueba enviada. Comprueba que ha llegado.",
+      "failed": "La prueba ha fallado: {error}",
+      "notSent": "No se ha podido enviar la prueba. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+    },
+    "deliveries": {
+      "title": "Últimos avisos",
+      "empty": "Todavía no se ha enviado nada.",
+      "event": {
+        "down": "{monitor} ha caído",
+        "degraded": "{monitor} se ha degradado",
+        "recovered": "{monitor} se ha recuperado",
+        "test": "Aviso de prueba"
+      },
+      "outcome": {
+        "delivered": "Entregado",
+        "failed": "Fallido",
+        "retrying": "Reintentando",
+        "queued": "En cola"
+      },
+      "nextAttempt": "{attempts, plural, one {# intento} other {# intentos}} hasta ahora. El siguiente, hacia las {when}."
+    }
+  },
+  "MonitorChannels": {
+    "title": "Avisos del monitor",
+    "back": "← Monitores",
+    "intro": "Elige los canales que reciben un aviso cuando {monitor} cae, se degrada o se recupera.",
+    "label": "Avisar por",
+    "none": "Todavía no hay canales de aviso.",
+    "manage": "Gestionar canales",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "notSaved": "No se ha podido guardar. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "unreachable": "No se han podido leer los canales. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
   }
 }

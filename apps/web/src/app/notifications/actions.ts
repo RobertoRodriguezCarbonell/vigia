@@ -1,17 +1,25 @@
 "use server";
 
-import { createChannel, deleteChannel, setChannelMonitors } from "@vigia/notify";
+import {
+  createChannel,
+  deleteChannel,
+  sendTestNotification,
+  setChannelMonitors,
+} from "@vigia/notify";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
   type ChannelFormState,
   type ChannelMonitorsState,
+  type ChannelTestState,
+  emptyChannelValues,
   readChannelForm,
+  readChannelValues,
   readIds,
 } from "./form-data";
 
-/** Creates the webhook channel, or sends back what needs fixing. */
+/** Creates the channel, or sends back what needs fixing. */
 export async function addChannel(
   _previous: ChannelFormState,
   formData: FormData,
@@ -19,7 +27,7 @@ export async function addChannel(
   await requireAdmin();
   const input = readChannelForm(formData);
   const typed: Omit<ChannelFormState, "invalid" | "outcome"> = {
-    values: { name: input.name ?? "", url: input.config.url ?? "" },
+    values: readChannelValues(formData),
     monitorIds: input.monitorIds ?? [],
   };
   const db = getDb();
@@ -34,9 +42,9 @@ export async function addChannel(
   }
 
   revalidatePath("/notifications");
-  // A blank form, ready for another channel.
+  // A blank form, ready for another channel of the same kind.
   return {
-    values: { name: "", url: "" },
+    values: emptyChannelValues(input.type),
     monitorIds: typed.monitorIds,
     invalid: [],
     outcome: "saved",
@@ -63,6 +71,29 @@ export async function saveChannelMonitors(
 
   revalidatePath("/notifications");
   return { monitorIds, outcome: "saved" };
+}
+
+/** Sends a test notification through a channel, now, and says how it went. */
+export async function testChannel(
+  channelId: string,
+  _previous: ChannelTestState,
+): Promise<ChannelTestState> {
+  await requireAdmin();
+  const db = getDb();
+  if (!db) return { outcome: "notSent" };
+
+  try {
+    const result = await sendTestNotification(db, channelId);
+    // The test is now in the list of latest notifications.
+    revalidatePath("/notifications");
+    if (result.ok) return { outcome: "sent" };
+    return result.reason === "failed"
+      ? { outcome: "failed", error: result.error }
+      : { outcome: "notSent" };
+  } catch (error) {
+    console.error("Could not send the test notification:", error);
+    return { outcome: "notSent" };
+  }
 }
 
 /** Deletes a channel, and with it whatever it was still due to send. */

@@ -1,29 +1,36 @@
 import { schema } from "@vigia/db";
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createChannel,
   deliverDueNotifications,
   enqueueNotifications,
   listDeliveries,
+  listRecentDeliveries,
   type Notification,
+  sendTestNotification,
 } from "./index";
 import { type FakeReceiver, startFakeReceiver } from "./testing";
+import { type FakeMailbox, startFakeMailbox } from "./testing-mailbox";
 
 const at = (time: string) => new Date(`2026-12-25T${time}Z`);
 
 describe("notification deliveries", () => {
   let testDb: TestDatabase;
   let receiver: FakeReceiver;
+  let mailbox: FakeMailbox;
   let monitorId: string;
 
   beforeAll(async () => {
     testDb = await createTestDatabase();
     receiver = await startFakeReceiver();
+    mailbox = await startFakeMailbox();
   });
 
   beforeEach(async () => {
     receiver.reset();
+    mailbox.reset();
+    await testDb.db.delete(schema.settings);
     await testDb.db.delete(schema.notificationChannels);
     await testDb.db.delete(schema.monitors);
     const [row] = await testDb.db
@@ -41,7 +48,10 @@ describe("notification deliveries", () => {
     monitorId = (row as { id: string }).id;
   });
 
+  afterEach(() => vi.unstubAllEnvs());
+
   afterAll(async () => {
+    await mailbox.close();
     await receiver.close();
     await testDb.destroy();
   });
@@ -64,6 +74,30 @@ describe("notification deliveries", () => {
     if (!result.ok) throw new Error(`Invalid channel: ${result.invalid.join(", ")}`);
     return result.id;
   }
+
+  async function email(monitorIds: string[] = [monitorId]) {
+    const result = await createChannel(
+      testDb.db,
+      {
+        type: "email",
+        name: "Ana",
+        config: {
+          host: mailbox.host,
+          port: String(mailbox.port),
+          security: "none",
+          from: "vigia@example.com",
+          to: "ana@example.com",
+        },
+        monitorIds,
+      },
+      { now: at("09:00:00") },
+    );
+    if (!result.ok) throw new Error(`Invalid channel: ${result.invalid.join(", ")}`);
+    return result.id;
+  }
+
+  const speakSpanish = () =>
+    testDb.db.insert(schema.settings).values({ id: 1, defaultLocale: "es" });
 
   const deliver = (time: string) =>
     deliverDueNotifications(testDb.db, { now: at(time), timeoutMs: 2000 });
@@ -214,5 +248,129 @@ describe("notification deliveries", () => {
 
     expect(summary).toEqual({ delivered: 1, failed: 1 });
     expect(receiver.calls).toHaveLength(1);
+  });
+
+  it("writes to people in English until the installation has a language", async () => {
+    await email();
+    await enqueueNotifications(testDb.db, wentDown(), { now: at("10:00:00") });
+
+    await deliver("10:00:00");
+
+    expect(mailbox.mails.map((mail) => mail.subject)).toEqual(["[Vigía] Shop is down"]);
+  });
+
+  it("writes to people in the language of the installation", async () => {
+    await speakSpanish();
+    await email();
+    await enqueueNotifications(testDb.db, wentDown(), { now: at("10:00:00") });
+
+    await deliver("10:00:00");
+
+    expect(mailbox.mails.map((mail) => mail.subject)).toEqual(["[Vigía] Shop ha caído"]);
+  });
+
+  it("fails a delivery, saying why, when the settings of its channel cannot be read", async () => {
+    await webhook(receiver.url);
+    await enqueueNotifications(testDb.db, wentDown(), { now: at("10:00:00") });
+    vi.stubEnv("VIGIA_SECRET", "another-secret-of-at-least-32-characters");
+
+    const summary = await deliver("10:00:00");
+
+    const [delivery] = await listDeliveries(testDb.db);
+    expect(summary).toEqual({ delivered: 0, failed: 1 });
+    expect(receiver.calls).toHaveLength(0);
+    expect(delivery?.status).toBe("pending");
+    expect(delivery?.lastError).toMatch(/VIGIA_SECRET/);
+  });
+
+  describe("a test notification", () => {
+    it("is sent at once and recorded as delivered", async () => {
+      const channelId = await webhook(receiver.url, []);
+
+      const result = await sendTestNotification(testDb.db, channelId, { now: at("10:00:00") });
+
+      const [delivery] = await listDeliveries(testDb.db);
+      expect(result).toEqual({ ok: true });
+      expect(receiver.calls).toHaveLength(1);
+      expect(receiver.calls[0]?.body).toEqual({
+        id: delivery?.id,
+        event: "test",
+        monitor: {
+          id: "00000000-0000-0000-0000-000000000000",
+          name: "Test monitor",
+          type: "http",
+          url: "https://example.com/",
+        },
+        status: "up",
+        previousStatus: "up",
+        message: "This is a test notification from Vigía. If you can read it, the channel works.",
+        occurredAt: "2026-12-25T10:00:00.000Z",
+      });
+      expect(delivery).toMatchObject({
+        channelId,
+        monitorId: null,
+        status: "delivered",
+        attempts: 1,
+        lastError: null,
+        deliveredAt: at("10:00:00"),
+      });
+    });
+
+    it("follows the language of the installation", async () => {
+      await speakSpanish();
+      const channelId = await email([]);
+
+      await sendTestNotification(testDb.db, channelId, { now: at("10:00:00") });
+
+      const [mail] = mailbox.mails;
+      expect(mail?.subject).toBe("[Vigía] Aviso de prueba");
+      expect(mail?.text).toContain("Este es un aviso de prueba de Vigía.");
+    });
+
+    it("says why it failed, and is not tried again", async () => {
+      const channelId = await webhook(receiver.url, []);
+      receiver.answerWith(500);
+
+      const result = await sendTestNotification(testDb.db, channelId, { now: at("10:00:00") });
+      await deliver("12:00:00");
+
+      const [delivery] = await listDeliveries(testDb.db);
+      expect(result).toEqual({ ok: false, reason: "failed", error: "HTTP 500" });
+      expect(receiver.calls).toHaveLength(1);
+      expect(delivery).toMatchObject({ status: "failed", attempts: 1, lastError: "HTTP 500" });
+    });
+
+    it("says so when the channel does not exist", async () => {
+      const gone = "5d0f6f0e-0000-4000-8000-000000000000";
+
+      expect(await sendTestNotification(testDb.db, gone)).toEqual({
+        ok: false,
+        reason: "notFound",
+      });
+      expect(await sendTestNotification(testDb.db, "not-an-id")).toEqual({
+        ok: false,
+        reason: "notFound",
+      });
+      expect(await listDeliveries(testDb.db)).toEqual([]);
+    });
+  });
+
+  it("lists the latest deliveries, newest first, with the name of their channel", async () => {
+    await email();
+    await enqueueNotifications(testDb.db, wentDown(), { now: at("10:00:00") });
+    await enqueueNotifications(
+      testDb.db,
+      { ...wentDown(), event: "recovered", status: "up", previousStatus: "down" },
+      { now: at("10:05:00") },
+    );
+    await enqueueNotifications(testDb.db, wentDown(), { now: at("10:10:00") });
+
+    const recent = await listRecentDeliveries(testDb.db, { limit: 2 });
+
+    expect(recent.map((delivery) => [delivery.channelName, delivery.notification.event])).toEqual([
+      ["Ana", "down"],
+      ["Ana", "recovered"],
+    ]);
+    expect(recent[0]?.createdAt).toEqual(at("10:10:00"));
   });
 });

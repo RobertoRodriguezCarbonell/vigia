@@ -72,6 +72,12 @@ export default async function DashboardPage() {
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate font-medium">{monitor.name}</span>
                   <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
+                  <Link
+                    href={`/monitors/${monitor.id}/channels`}
+                    className="self-start text-sm text-muted underline transition-colors hover:text-ink"
+                  >
+                    {t("notifications")}
+                  </Link>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                   <span className="flex items-center gap-2 font-medium">

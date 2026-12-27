@@ -1,12 +1,13 @@
 import { schema } from "@vigia/db";
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachChannels,
   createChannel,
   deleteChannel,
   listChannels,
   setChannelMonitors,
+  setMonitorChannels,
 } from "./index";
 
 const now = new Date("2026-12-25T10:00:00Z");
@@ -22,6 +23,8 @@ describe("notification channels", () => {
     await testDb.db.delete(schema.notificationChannels);
     await testDb.db.delete(schema.monitors);
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   afterAll(async () => {
     await testDb.destroy();
@@ -69,9 +72,66 @@ describe("notification channels", () => {
         id,
         name: "On-call",
         type: "webhook",
-        config: { url: "https://hooks.example.com/vigia" },
+        destination: "https://hooks.example.com/vigia",
         monitorIds: [shop],
       },
+    ]);
+  });
+
+  const smtp = {
+    host: "smtp.example.com",
+    port: "587",
+    security: "starttls",
+    username: "vigia",
+    password: "hunter2-hunter2",
+    from: "vigia@example.com",
+    to: "ana@example.com",
+  };
+
+  it("creates an email channel, and never lists its password", async () => {
+    const result = await createChannel(testDb.db, { type: "email", config: smtp }, { now });
+
+    const channels = await listChannels(testDb.db);
+    expect(channels).toEqual([
+      {
+        id: result.ok && result.id,
+        name: "ana@example.com",
+        type: "email",
+        destination: "ana@example.com · smtp.example.com:587",
+        monitorIds: [],
+      },
+    ]);
+    expect(JSON.stringify(channels)).not.toContain("hunter2");
+  });
+
+  it("says which settings of an email channel cannot be used", async () => {
+    const result = await createChannel(testDb.db, {
+      type: "email",
+      config: { ...smtp, host: "", to: "nobody" },
+    });
+
+    expect(result).toEqual({ ok: false, invalid: ["host", "to"] });
+  });
+
+  it("stores the settings of a channel encrypted", async () => {
+    await webhook({ url: "https://hooks.example.com/s3cret-token" });
+    await createChannel(testDb.db, { type: "email", config: smtp }, { now });
+
+    const rows = await testDb.db.select().from(schema.notificationChannels);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.config).not.toContain("s3cret-token");
+      expect(row.config).not.toContain("hunter2");
+      expect(row.config).not.toContain("example.com");
+    }
+  });
+
+  it("lists a channel it can no longer read, without a destination", async () => {
+    const id = await webhook({ name: "On-call" });
+    vi.stubEnv("VIGIA_SECRET", "another-secret-of-at-least-32-characters");
+
+    expect(await listChannels(testDb.db)).toEqual([
+      { id, name: "On-call", type: "webhook", destination: null, monitorIds: [] },
     ]);
   });
 
@@ -136,6 +196,20 @@ describe("notification channels", () => {
       ["First", [shop]],
       ["Second", [shop]],
     ]);
+  });
+
+  it("replaces the channels a monitor notifies", async () => {
+    const shop = await monitor("Shop");
+    const blog = await monitor("Blog");
+    const first = await webhook({ name: "First", monitorIds: [shop, blog] });
+    const second = await webhook({ name: "Second" });
+
+    await setMonitorChannels(testDb.db, shop, [second, "not-an-id"]);
+
+    const channels = await listChannels(testDb.db);
+    expect(Object.fromEntries(channels.map((channel) => [channel.id, channel.monitorIds]))).toEqual(
+      { [first]: [blog], [second]: [shop] },
+    );
   });
 
   it("deletes a channel", async () => {
