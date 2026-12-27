@@ -128,7 +128,7 @@ describe("managing a monitor", () => {
       const result = await updateMonitor(testDb.db, id, { url: "nonsense", intervalSeconds: 1 });
 
       expect(result).toEqual({ ok: false, invalid: ["url", "intervalSeconds"] });
-      expect((await getMonitor(testDb.db, id))?.url).toBe("https://example.com/");
+      expect((await getMonitor(testDb.db, id))?.address).toBe("https://example.com/");
     });
 
     it("says so when the monitor does not exist", async () => {

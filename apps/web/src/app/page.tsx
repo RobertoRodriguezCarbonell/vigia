@@ -112,7 +112,9 @@ export default async function DashboardPage() {
                       >
                         {monitor.name}
                       </Link>
-                      <span className="truncate font-mono text-sm text-muted">{monitor.url}</span>
+                      <span className="truncate font-mono text-sm text-muted">
+                        {monitor.address}
+                      </span>
                       {monitor.status !== "paused" &&
                         (checked.slower ? (
                           <span className="text-sm text-degraded">

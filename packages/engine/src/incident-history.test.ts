@@ -1,7 +1,13 @@
 import { schema } from "@vigia/db";
 import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type CheckOutcome, createMonitor, listIncidentHistory, runTick } from "./index";
+import {
+  type CheckOutcome,
+  createMonitor,
+  type HttpCheckRequest,
+  listIncidentHistory,
+  runTick,
+} from "./index";
 
 const at = (time: string) => new Date(`2026-12-25T${time}Z`);
 
@@ -42,7 +48,8 @@ describe("the incident history of every monitor", () => {
     await runTick(testDb.db, {
       source: "worker",
       now: at(time),
-      runCheck: async (request) => (request.url === SHOP ? answers.shop : answers.blog),
+      runCheck: async (request) =>
+        (request as HttpCheckRequest).url === SHOP ? answers.shop : answers.blog,
       wait: async () => {},
     });
   }

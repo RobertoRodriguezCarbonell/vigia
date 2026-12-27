@@ -4,7 +4,7 @@ import type { MonitorField } from "@vigia/engine";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type InputHTMLAttributes, useActionState, useState } from "react";
-import type { MonitorFormState } from "./form-data";
+import { type MonitorFormState, type MonitorType, monitorTypes } from "./form-data";
 
 type Limits = {
   minIntervalSeconds: number;
@@ -27,6 +27,11 @@ export function MonitorForm(props: {
   values: MonitorFormState["values"];
   limits: Limits;
   /**
+   * What the monitor checks. Given when editing, where it cannot be changed;
+   * left out when adding, where the form asks.
+   */
+  type?: MonitorType;
+  /**
    * The channels that can hear about the monitor, all ticked to start with.
    * Left out when editing: a monitor's channels are changed on their own page.
    */
@@ -46,10 +51,13 @@ export function MonitorForm(props: {
   });
   // Which button was pressed, so only that one says it is working.
   const [intent, setIntent] = useState<"save" | "test">("save");
+  const [type, setType] = useState<MonitorType>(props.type ?? "http");
   const { limits, channels } = props;
+  const tcp = type === "tcp";
 
   const field = (name: MonitorField, input: InputHTMLAttributes<HTMLInputElement> = {}) => {
     const invalid = state.invalid.includes(name);
+    const help = tcp && hasTcpHelp(name) ? (`tcp.fields.${name}.help` as const) : null;
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={name} className="text-sm font-medium">
@@ -65,7 +73,7 @@ export function MonitorForm(props: {
           {...input}
         />
         <p id={`${name}-help`} className={`text-sm ${invalid ? "text-down" : "text-muted"}`}>
-          {invalid ? t(`fields.${name}.error`, limits) : t(`fields.${name}.help`, limits)}
+          {invalid ? t(`fields.${name}.error`, limits) : t(help ?? `fields.${name}.help`, limits)}
         </p>
       </div>
     );
@@ -74,27 +82,64 @@ export function MonitorForm(props: {
   return (
     // The server has the last word on validation, and says it in the visitor's language.
     <form action={formAction} noValidate className="flex flex-col gap-6">
-      {field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })}
+      {/* Sent from here, not from the buttons: the form is reset after each attempt, and this is not. */}
+      <input type="hidden" name="type" value={type} />
+      {!props.type && (
+        <div className="flex flex-col gap-3">
+          <span id="type-label" className="text-sm font-medium">
+            {t("type.label")}
+          </span>
+          <div role="radiogroup" aria-labelledby="type-label" className="grid gap-3 sm:grid-cols-2">
+            {monitorTypes.map((option) => (
+              // biome-ignore lint/a11y/useSemanticElements: a radio input forgets its state when the form is reset.
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={type === option}
+                onClick={() => setType(option)}
+                className="flex flex-col gap-0.5 rounded-md border border-line px-4 py-3 text-left outline-none focus-visible:border-ink aria-checked:border-ink aria-checked:bg-ink/5"
+              >
+                <span className="font-medium">{t(`type.${option}.label`)}</span>
+                <span className="text-sm text-muted">{t(`type.${option}.help`)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tcp ? (
+        <div className="grid gap-6 sm:grid-cols-[2fr_1fr]">
+          {field("host", { placeholder: "db.example.com", autoCapitalize: "none" })}
+          {field("port", { inputMode: "numeric", placeholder: "5432" })}
+        </div>
+      ) : (
+        field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })
+      )}
       {field("name")}
       <div className="grid gap-6 sm:grid-cols-2">
         {field("intervalSeconds", { inputMode: "numeric" })}
         {field("timeoutSeconds", { inputMode: "numeric" })}
       </div>
-      {field("acceptedStatusCodes")}
-      {field("expectedText")}
+      {!tcp && field("acceptedStatusCodes")}
+      {!tcp && field("expectedText")}
       {field("retries", { inputMode: "numeric" })}
-      <div className="grid gap-6 sm:grid-cols-2">
-        {field("slowThresholdMs", { inputMode: "numeric" })}
-        {field("certExpiryDays", { inputMode: "numeric" })}
-      </div>
+      {tcp ? (
+        field("slowThresholdMs", { inputMode: "numeric" })
+      ) : (
+        <div className="grid gap-6 sm:grid-cols-2">
+          {field("slowThresholdMs", { inputMode: "numeric" })}
+          {field("certExpiryDays", { inputMode: "numeric" })}
+        </div>
+      )}
 
       {channels && (
         <fieldset aria-describedby="channelIds-help" className="flex flex-col gap-3">
           <legend className="text-sm font-medium">{t("channels.label")}</legend>
           <p id="channelIds-help" className="mt-1.5 text-sm text-muted">
             {channels.length > 0
-              ? t("channels.help")
-              : t.rich("channels.none", {
+              ? t(tcp ? "tcp.channels.help" : "channels.help")
+              : t.rich(tcp ? "tcp.channels.none" : "channels.none", {
                   link: (chunks) => (
                     <Link href="/notifications" className="underline hover:text-ink">
                       {chunks}
@@ -137,7 +182,9 @@ export function MonitorForm(props: {
             className={`mt-2 size-2 shrink-0 rounded-full ${testTone[state.test.status]}`}
           />
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="font-medium">{t(`test.result.${state.test.status}`)}</span>
+            <span className="font-medium">
+              {t(`${tcp ? "tcp.test" : "test"}.result.${state.test.status}`)}
+            </span>
             <span className="text-sm break-words text-muted">
               {[
                 state.test.message,
@@ -146,7 +193,9 @@ export function MonitorForm(props: {
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            <span className="text-sm text-muted">{t("test.notSaved")}</span>
+            <span className="text-sm text-muted">
+              {t(tcp ? "tcp.test.notSaved" : "test.notSaved")}
+            </span>
           </div>
         </div>
       )}
@@ -178,6 +227,13 @@ export function MonitorForm(props: {
       </div>
     </form>
   );
+}
+
+/** The fields whose help talks about a site, and so reads differently for a TCP monitor. */
+const tcpHelpFields = ["name", "timeoutSeconds", "retries", "slowThresholdMs"] as const;
+
+function hasTcpHelp(name: MonitorField): name is (typeof tcpHelpFields)[number] {
+  return (tcpHelpFields as readonly MonitorField[]).includes(name);
 }
 
 const testTone = { up: "bg-up", degraded: "bg-degraded", down: "bg-down" } as const;

@@ -1,8 +1,13 @@
 import type { MonitorField, MonitorInput } from "@vigia/engine";
 
+export const monitorTypes = ["http", "tcp"] as const;
+export type MonitorType = (typeof monitorTypes)[number];
+
 export const monitorFields = [
   "name",
   "url",
+  "host",
+  "port",
   "intervalSeconds",
   "timeoutSeconds",
   "acceptedStatusCodes",
@@ -29,6 +34,11 @@ export function isTest(formData: FormData): boolean {
   return formData.get("intent") === "test";
 }
 
+/** What the form says the monitor checks. HTTP unless it says otherwise. */
+export function readType(formData: FormData): MonitorType {
+  return formData.get("type") === "tcp" ? "tcp" : "http";
+}
+
 /** The text typed in each field, exactly as submitted. */
 export function readFormValues(formData: FormData): Partial<Record<MonitorField, string>> {
   const values: Partial<Record<MonitorField, string>> = {};
@@ -53,17 +63,29 @@ export function readMonitorForm(formData: FormData): MonitorInput {
     return typed === undefined ? undefined : Number(typed);
   };
 
-  const input: MonitorInput = { url: text("url") ?? "" };
-  const optional = {
+  const common = {
     name: text("name"),
     intervalSeconds: number("intervalSeconds"),
     timeoutSeconds: number("timeoutSeconds"),
-    acceptedStatusCodes: text("acceptedStatusCodes"),
-    expectedText: text("expectedText"),
     retries: number("retries"),
     slowThresholdMs: number("slowThresholdMs"),
-    certExpiryDays: number("certExpiryDays"),
   };
+  // The fields of the other type may come along, hidden or stale: they are not read.
+  let input: MonitorInput;
+  let optional: Record<string, string | number | undefined>;
+  if (readType(formData) === "tcp") {
+    // A blank port is kept as not a number, so it is reported as invalid.
+    input = { type: "tcp", host: text("host") ?? "", port: number("port") ?? Number.NaN };
+    optional = common;
+  } else {
+    input = { url: text("url") ?? "" };
+    optional = {
+      ...common,
+      acceptedStatusCodes: text("acceptedStatusCodes"),
+      expectedText: text("expectedText"),
+      certExpiryDays: number("certExpiryDays"),
+    };
+  }
   for (const [field, value] of Object.entries(optional)) {
     if (value !== undefined) Object.assign(input, { [field]: value });
   }

@@ -64,4 +64,60 @@ describe("reading the new monitor form", () => {
   it("treats a missing URL as empty", () => {
     expect(readMonitorForm(form({}))).toEqual({ url: "" });
   });
+
+  describe("for a TCP monitor", () => {
+    it("reads the host and the port, with what every monitor has", () => {
+      const input = readMonitorForm(
+        form({
+          type: "tcp",
+          host: "db.example.com",
+          port: "5432",
+          name: "Database",
+          intervalSeconds: "45",
+          timeoutSeconds: "5",
+          retries: "0",
+          slowThresholdMs: "250",
+        }),
+      );
+
+      expect(input).toEqual({
+        type: "tcp",
+        host: "db.example.com",
+        port: 5432,
+        name: "Database",
+        intervalSeconds: 45,
+        timeoutSeconds: 5,
+        retries: 0,
+        slowThresholdMs: 250,
+      });
+    });
+
+    it("leaves out what only an HTTP monitor has, even if the form sends it", () => {
+      const input = readMonitorForm(
+        form({
+          type: "tcp",
+          host: "db.example.com",
+          port: "5432",
+          url: "https://example.com",
+          acceptedStatusCodes: "200-299",
+          certExpiryDays: "14",
+        }),
+      );
+
+      expect(input).toEqual({ type: "tcp", host: "db.example.com", port: 5432 });
+    });
+
+    it("keeps a missing host or port, so they are reported as invalid", () => {
+      const input = readMonitorForm(form({ type: "tcp", port: " " }));
+
+      expect(input).toMatchObject({ type: "tcp", host: "" });
+      expect("port" in input && input.port).toBeNaN();
+    });
+  });
+
+  it("reads a type it does not know as HTTP", () => {
+    expect(readMonitorForm(form({ type: "smoke-signals", url: "https://example.com" }))).toEqual({
+      url: "https://example.com",
+    });
+  });
 });

@@ -5,9 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CheckOutcome,
   createMonitor,
+  type HttpMonitorInput,
   listChecks,
   listUptime,
-  type MonitorInput,
   pauseMonitor,
   resumeMonitor,
   runTick,
@@ -38,7 +38,7 @@ describe("uptime figures, aggregates and retention", () => {
   });
 
   /** One monitor, without retries, whose every check gets the answer the tick is given. */
-  async function watch(createdAt: string, input: Partial<MonitorInput> = {}) {
+  async function watch(createdAt: string, input: Partial<HttpMonitorInput> = {}) {
     const created = await createMonitor(
       testDb.db,
       { url: "https://example.com", intervalSeconds: 30, retries: 0, ...input },

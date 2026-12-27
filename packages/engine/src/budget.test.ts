@@ -3,7 +3,9 @@ import { createTestDatabase, type TestDatabase } from "@vigia/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CheckOutcome,
+  type CheckRequest,
   createMonitor,
+  type HttpCheckRequest,
   listChecks,
   listIncidents,
   listMonitors,
@@ -22,8 +24,8 @@ function slowNetwork(outcome: CheckOutcome, secondsPerCheck: number) {
   return {
     urls,
     elapsedMs: () => elapsedMs,
-    runCheck: async (request: { url: string }) => {
-      urls.push(request.url);
+    runCheck: async (request: CheckRequest) => {
+      urls.push((request as HttpCheckRequest).url);
       elapsedMs += secondsPerCheck * 1000;
       return outcome;
     },

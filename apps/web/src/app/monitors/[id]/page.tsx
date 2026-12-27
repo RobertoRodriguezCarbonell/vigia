@@ -259,7 +259,7 @@ async function Summary(summary: { detail: Detail; every: (seconds: number) => st
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight break-words">{monitor.name}</h1>
-        <span className="font-mono text-sm break-all text-muted">{monitor.url}</span>
+        <span className="font-mono text-sm break-all text-muted">{monitor.address}</span>
       </div>
 
       <div className="flex flex-col gap-1">

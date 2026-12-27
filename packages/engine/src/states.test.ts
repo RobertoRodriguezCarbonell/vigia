@@ -4,10 +4,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CheckOutcome,
   createMonitor,
+  type HttpMonitorInput,
   listChecks,
   listIncidents,
   listMonitors,
-  type MonitorInput,
   pauseMonitor,
   resumeMonitor,
   runTick,
@@ -38,7 +38,7 @@ describe("monitor states across ticks", () => {
    * the next answer, and the last one repeats. Waits between retries are
    * recorded instead of slept.
    */
-  async function watch(input: Partial<MonitorInput>, answers: CheckOutcome[]) {
+  async function watch(input: Partial<HttpMonitorInput>, answers: CheckOutcome[]) {
     const created = await createMonitor(
       testDb.db,
       { url: "https://example.com", intervalSeconds: 30, ...input },

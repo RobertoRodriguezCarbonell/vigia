@@ -1,28 +1,6 @@
 import { isIP } from "node:net";
 import { connect as connectTls } from "node:tls";
-
-/** Everything a check needs to run, with no database in sight. */
-export type CheckRequest = {
-  type: "http";
-  url: string;
-  timeoutMs: number;
-  /** Codes and ranges separated by commas: "200-299, 404". */
-  acceptedStatusCodes: string;
-  /** Text the response must contain, or null when any body will do. */
-  expectedText: string | null;
-};
-
-export type CheckOutcome = {
-  status: "up" | "down";
-  /** Time until the response arrived, or null when none did. */
-  latencyMs: number | null;
-  message: string;
-  /** When the site's TLS certificate expires, if it has one and it could be read. */
-  certificateExpiresAt?: Date | null;
-};
-
-/** Runs a check against the network. Tests swap in a fake. */
-export type CheckRunner = (request: CheckRequest) => Promise<CheckOutcome>;
+import type { CheckOutcome, HttpCheckRequest } from "./check";
 
 export const DEFAULT_ACCEPTED_STATUS_CODES = "200-299";
 
@@ -42,7 +20,7 @@ export function parseStatusCodes(text: string): CodeRange[] | null {
   return ranges;
 }
 
-export const runHttpCheck: CheckRunner = async (request) => {
+export async function runHttpCheck(request: HttpCheckRequest): Promise<CheckOutcome> {
   const accepted =
     parseStatusCodes(request.acceptedStatusCodes) ??
     (parseStatusCodes(DEFAULT_ACCEPTED_STATUS_CODES) as CodeRange[]);
@@ -78,7 +56,7 @@ export const runHttpCheck: CheckRunner = async (request) => {
   } catch (error) {
     return { status: "down", latencyMs: null, message: describeFailure(error, request.timeoutMs) };
   }
-};
+}
 
 /** How much of a response is searched for the expected text. */
 const MAX_BODY_BYTES = 1024 * 1024;
