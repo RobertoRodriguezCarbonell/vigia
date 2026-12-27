@@ -132,6 +132,29 @@ export function hostAndPort(host: string, port: number): string {
 }
 
 /**
+ * What a monitor is called when it is given no name: where it points. Null
+ * for one that has no such name, or whose settings cannot be read.
+ */
+export function addressNameOf(monitor: MonitorColumns): string | null {
+  const target = targetOf(monitor);
+  switch (target.type) {
+    case "http":
+      return URL.canParse(target.config.url) ? new URL(target.config.url).host : null;
+    case "tcp":
+      return hostAndPort(target.config.host, target.config.port);
+    case "postgres":
+    case "redis": {
+      const url = openConnection(target.config);
+      return url !== null && URL.canParse(url) ? new URL(url).host : null;
+    }
+    case "dns":
+      return target.config.hostname;
+    case "heartbeat":
+      return null;
+  }
+}
+
+/**
  * A connection string as it can be shown: who connects and where, without the
  * password and without the options, which can hold secrets of their own.
  */

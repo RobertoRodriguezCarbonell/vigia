@@ -1,0 +1,1 @@
+ALTER TABLE "monitors" ADD COLUMN "status_page_name" text;

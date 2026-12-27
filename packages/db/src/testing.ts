@@ -15,14 +15,20 @@ export type TestDatabase = {
 /**
  * Creates a fresh, fully migrated database on a real Postgres, for one test
  * file. The server comes from `TEST_DATABASE_URL`, else `DATABASE_URL`, else
- * the Compose Postgres with its default password.
+ * the Compose Postgres with its default password. Given a name, the database
+ * has that name instead of a random one, for whoever may be stopped before it
+ * can drop it: the next run starts by dropping it.
  */
-export async function createTestDatabase(): Promise<TestDatabase> {
+export async function createTestDatabase(options: { name?: string } = {}): Promise<TestDatabase> {
   const adminUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_URL;
-  const name = `vigia_test_${randomBytes(6).toString("hex")}`;
+  const name = options.name ?? `vigia_test_${randomBytes(6).toString("hex")}`;
+  if (!/^[a-z0-9_]+$/.test(name)) throw new Error(`Not a name for a test database: ${name}`);
 
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
+  // A database with a name of its own is the same one every time: whatever a
+  // run that could not clean up left behind goes first.
+  if (options.name) await admin.query(`drop database if exists ${name} with (force)`);
   await admin.query(`create database ${name}`);
   await admin.end();
 

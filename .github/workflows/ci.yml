@@ -59,6 +59,16 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Install the browser for the end-to-end tests
+        run: pnpm --filter @vigia/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Keep what the end-to-end tests saw when they fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+          retention-days: 7
 
   docker:
     name: Docker image builds

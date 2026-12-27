@@ -118,6 +118,31 @@ brings it back up. The address needs no sign-in, so whoever has it can say the
 job ran: treat it as a password. For the job to reach it, the web app must be
 reachable from where the job runs (see `WEB_BIND` above).
 
+## Status page
+
+Under **Status page** you can publish a page for your customers at `/status`:
+how each service is doing now, a bar for each of the last 90 days (grey for
+the days without data) and the recent outages with how long they lasted.
+Anyone can open it without signing in.
+
+- It is off until you turn it on. While it is off, `/status` answers "not
+  found".
+- You choose which monitors it shows, and can give each a public name. Without
+  one, a monitor appears under its own name.
+- It never shows where a monitor points or what its checks said, only whether
+  the service works. A monitor you gave no name is named after where it
+  points, so it is not shown until it has a public name; nor is one whose
+  name reads as an address, such as `db.internal:5432`.
+- You can give the page a name and a logo: a PNG, JPEG, GIF or WebP image of
+  up to 256 KB. The logo is kept in the database, so it works the same on
+  Docker and on Vercel.
+- The page is read-only: everything on it comes from the checks. It is shown
+  in the installation's language, and each visitor can switch.
+
+For others to reach it, the web app must be reachable by them (see `WEB_BIND`
+above). Only `/status`, the logo and the heartbeat addresses answer without
+signing in; everything else asks for the admin account.
+
 ## Notifications
 
 Under **Notifications**, add a channel and choose the monitors it hears about;
@@ -207,6 +232,7 @@ pnpm dev                        # web app on :3000 and the worker
 | `pnpm format`      | Fix lint and formatting                                 |
 | `pnpm typecheck`   | Type-check every package                                |
 | `pnpm test`        | Run the tests; they need Postgres and Redis (see below) |
+| `pnpm test:e2e`    | Run the browser tests (see below)                       |
 | `pnpm build`       | Build the web app and the worker                        |
 | `pnpm db:generate` | Create a migration after changing the database schema   |
 
@@ -223,6 +249,17 @@ docker compose --profile test up -d redis
 
 The tests look for it on `redis://localhost:6379`; point them elsewhere with
 `TEST_REDIS_URL`. They store nothing in it.
+
+`pnpm test:e2e` drives the real app in a real browser with
+[Playwright](https://playwright.dev). It makes a database of its own
+(`vigia_e2e`, made anew on each run) with sample data and starts the app on
+it, so it needs only that same Postgres. The first time, install the browser:
+
+```sh
+pnpm --filter @vigia/web exec playwright install chromium
+```
+
+Or use a Chrome you already have: `E2E_BROWSER_CHANNEL=chrome pnpm test:e2e`.
 
 ## What is where
 

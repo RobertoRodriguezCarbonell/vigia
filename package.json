@@ -10,6 +10,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "pnpm --filter @vigia/web test:e2e",
     "lint": "biome check .",
     "format": "biome check --write .",
     "db:generate": "pnpm --filter @vigia/db generate"
