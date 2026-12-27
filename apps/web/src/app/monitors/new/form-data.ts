@@ -1,6 +1,6 @@
 import type { MonitorField, MonitorInput } from "@vigia/engine";
 
-export const monitorTypes = ["http", "tcp"] as const;
+export const monitorTypes = ["http", "tcp", "postgres", "redis"] as const;
 export type MonitorType = (typeof monitorTypes)[number];
 
 export const monitorFields = [
@@ -8,6 +8,7 @@ export const monitorFields = [
   "url",
   "host",
   "port",
+  "connectionString",
   "intervalSeconds",
   "timeoutSeconds",
   "acceptedStatusCodes",
@@ -36,7 +37,8 @@ export function isTest(formData: FormData): boolean {
 
 /** What the form says the monitor checks. HTTP unless it says otherwise. */
 export function readType(formData: FormData): MonitorType {
-  return formData.get("type") === "tcp" ? "tcp" : "http";
+  const type = formData.get("type");
+  return monitorTypes.find((known) => known === type) ?? "http";
 }
 
 /** The text typed in each field, exactly as submitted. */
@@ -70,10 +72,15 @@ export function readMonitorForm(formData: FormData): MonitorInput {
     retries: number("retries"),
     slowThresholdMs: number("slowThresholdMs"),
   };
-  // The fields of the other type may come along, hidden or stale: they are not read.
+  // The fields of the other types may come along, hidden or stale: they are not read.
+  const type = readType(formData);
   let input: MonitorInput;
   let optional: Record<string, string | number | undefined>;
-  if (readType(formData) === "tcp") {
+  if (type === "postgres" || type === "redis") {
+    // Blank is left out: when changing a monitor, it means the saved one stays.
+    input = { type };
+    optional = { ...common, connectionString: text("connectionString") };
+  } else if (type === "tcp") {
     // A blank port is kept as not a number, so it is reported as invalid.
     input = { type: "tcp", host: text("host") ?? "", port: number("port") ?? Number.NaN };
     optional = common;

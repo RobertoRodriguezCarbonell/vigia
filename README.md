@@ -82,6 +82,25 @@ A tick started by the schedule or the endpoint has about four minutes for its
 checks. What does not fit waits for the next tick; running out of time never
 marks a monitor as down.
 
+## What a monitor can check
+
+| Type           | It is up when                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| Website or API | The address answers with an accepted status code, and the expected text if you ask for one |
+| TCP port       | The port accepts a connection                                                              |
+| Postgres       | The database lets Vigía in and answers `select 1`                                          |
+| Redis          | Redis answers `PING`, after signing in if there is a password                              |
+
+A Postgres or Redis monitor takes a connection string, such as
+`postgres://user:password@host:5432/database` or `redis://:password@host:6379`
+(`rediss://` for TLS). It holds a password, so it is stored encrypted
+(AES-256-GCM) with a key derived from `VIGIA_SECRET`, and it is never shown
+again: the dashboard shows it without the password, and editing the monitor
+starts with the field blank. If you change `VIGIA_SECRET`, those monitors go
+down saying their connection string cannot be read: edit them and type it
+again. Give Vigía a user that can only connect; it needs no access to your
+data.
+
 ## Notifications
 
 Under **Notifications**, add a channel and choose the monitors it hears about;
@@ -145,18 +164,28 @@ docker compose up -d postgres   # just the database
 pnpm dev                        # web app on :3000 and the worker
 ```
 
-| Command            | What it does                                              |
-| ------------------ | --------------------------------------------------------- |
-| `pnpm lint`        | Lint and format check (Biome)                             |
-| `pnpm format`      | Fix lint and formatting                                   |
-| `pnpm typecheck`   | Type-check every package                                  |
-| `pnpm test`        | Run the tests; they need the Postgres from Docker Compose |
-| `pnpm build`       | Build the web app and the worker                          |
-| `pnpm db:generate` | Create a migration after changing the database schema     |
+| Command            | What it does                                            |
+| ------------------ | ------------------------------------------------------- |
+| `pnpm lint`        | Lint and format check (Biome)                           |
+| `pnpm format`      | Fix lint and formatting                                 |
+| `pnpm typecheck`   | Type-check every package                                |
+| `pnpm test`        | Run the tests; they need Postgres and Redis (see below) |
+| `pnpm build`       | Build the web app and the worker                        |
+| `pnpm db:generate` | Create a migration after changing the database schema   |
 
 Tests run against a real Postgres. Each test file gets its own throwaway
 database, so they never touch your development data. They use the
 `DATABASE_URL` from your `.env`; point them elsewhere with `TEST_DATABASE_URL`.
+
+The Redis monitor is tested against a real Redis too. Docker Compose has one
+that only starts when asked for:
+
+```sh
+docker compose --profile test up -d redis
+```
+
+The tests look for it on `redis://localhost:6379`; point them elsewhere with
+`TEST_REDIS_URL`. They store nothing in it.
 
 ## What is where
 

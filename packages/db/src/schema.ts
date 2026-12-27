@@ -26,7 +26,7 @@ export const ticks = pgTable(
   (table) => [index("ticks_ran_at_idx").on(table.ranAt)],
 );
 
-export type MonitorType = "http" | "tcp";
+export type MonitorType = "http" | "tcp" | "postgres" | "redis";
 
 /**
  * `pending` until the first check finishes. `degraded` answers, but slowly or
@@ -53,11 +53,22 @@ export type TcpMonitorConfig = {
   port: number;
 };
 
-export type MonitorConfig = HttpMonitorConfig | TcpMonitorConfig;
+/**
+ * What a Postgres or a Redis monitor needs to know: its connection string,
+ * which holds a password, so it is stored encrypted. Sealed and opened with
+ * the same key as the settings of the notification channels.
+ */
+export type SealedMonitorConfig = {
+  sealed: string;
+};
+
+export type MonitorConfig = HttpMonitorConfig | TcpMonitorConfig | SealedMonitorConfig;
 
 /** A monitor's type with the settings that go with it. The two columns are only ever written together. */
 export type MonitorTarget =
-  { type: "http"; config: HttpMonitorConfig } | { type: "tcp"; config: TcpMonitorConfig };
+  | { type: "http"; config: HttpMonitorConfig }
+  | { type: "tcp"; config: TcpMonitorConfig }
+  | { type: "postgres" | "redis"; config: SealedMonitorConfig };
 
 export const monitors = pgTable(
   "monitors",
@@ -162,7 +173,7 @@ export const notificationChannels = pgTable("notification_channels", {
   type: text("type").$type<ChannelType>().notNull(),
   /**
    * The settings of the channel, encrypted: they hold passwords and addresses
-   * that work as one. Only `@vigia/notify` seals and opens them.
+   * that work as one. Sealed and opened with `seal` and `open` of `@vigia/notify`.
    */
   config: text("config").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
@@ -191,7 +202,10 @@ export type NotificationEvent = "down" | "recovered" | "degraded" | "test";
 /** What happened, as it was when it happened. Stored so every retry says the same thing. */
 export type Notification = {
   event: NotificationEvent;
-  /** `url` is the monitor's address: for a TCP monitor, `tcp://host:port`. */
+  /**
+   * `url` is the monitor's address: for a TCP monitor, `tcp://host:port`; for a
+   * database, its connection string without the password.
+   */
   monitor: { id: string; name: string; type: MonitorType; url: string };
   status: CheckStatus;
   previousStatus: MonitorStatus;

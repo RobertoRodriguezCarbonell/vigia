@@ -115,6 +115,34 @@ describe("reading the new monitor form", () => {
     });
   });
 
+  describe("for a Postgres or a Redis monitor", () => {
+    it("reads the connection string, with what every monitor has", () => {
+      const input = readMonitorForm(
+        form({
+          type: "postgres",
+          connectionString: " postgres://shop:secret@db.example.com/shop ",
+          name: "Database",
+          timeoutSeconds: "5",
+        }),
+      );
+
+      expect(input).toEqual({
+        type: "postgres",
+        connectionString: "postgres://shop:secret@db.example.com/shop",
+        name: "Database",
+        timeoutSeconds: 5,
+      });
+    });
+
+    it("leaves a blank connection string out, so the saved one can stay", () => {
+      const input = readMonitorForm(
+        form({ type: "redis", connectionString: " ", url: "https://example.com", port: "6379" }),
+      );
+
+      expect(input).toEqual({ type: "redis" });
+    });
+  });
+
   it("reads a type it does not know as HTTP", () => {
     expect(readMonitorForm(form({ type: "smoke-signals", url: "https://example.com" }))).toEqual({
       url: "https://example.com",

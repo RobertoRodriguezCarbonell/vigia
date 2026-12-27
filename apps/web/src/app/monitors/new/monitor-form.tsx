@@ -53,11 +53,21 @@ export function MonitorForm(props: {
   const [intent, setIntent] = useState<"save" | "test">("save");
   const [type, setType] = useState<MonitorType>(props.type ?? "http");
   const { limits, channels } = props;
-  const tcp = type === "tcp";
+  const http = type === "http";
+  const database = type === "postgres" || type === "redis";
+  // What is checked is a service, not a site: where the words differ, it has its own.
+  const service = !http;
+  const example = database ? connectionExamples[type] : "";
 
   const field = (name: MonitorField, input: InputHTMLAttributes<HTMLInputElement> = {}) => {
     const invalid = state.invalid.includes(name);
-    const help = tcp && hasTcpHelp(name) ? (`tcp.fields.${name}.help` as const) : null;
+    const help =
+      name === "connectionString" && props.type
+        ? ("fields.connectionString.keep" as const)
+        : service && hasServiceHelp(name)
+          ? (`service.fields.${name}.help` as const)
+          : (`fields.${name}.help` as const);
+    const values = { ...limits, example };
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={name} className="text-sm font-medium">
@@ -73,7 +83,7 @@ export function MonitorForm(props: {
           {...input}
         />
         <p id={`${name}-help`} className={`text-sm ${invalid ? "text-down" : "text-muted"}`}>
-          {invalid ? t(`fields.${name}.error`, limits) : t(help ?? `fields.${name}.help`, limits)}
+          {invalid ? t(`fields.${name}.error`, values) : t(help, values)}
         </p>
       </div>
     );
@@ -108,29 +118,36 @@ export function MonitorForm(props: {
         </div>
       )}
 
-      {tcp ? (
+      {http && field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })}
+      {type === "tcp" && (
         <div className="grid gap-6 sm:grid-cols-[2fr_1fr]">
           {field("host", { placeholder: "db.example.com", autoCapitalize: "none" })}
           {field("port", { inputMode: "numeric", placeholder: "5432" })}
         </div>
-      ) : (
-        field("url", { type: "url", inputMode: "url", placeholder: "https://example.com" })
       )}
+      {database &&
+        // Hidden as it is typed: it holds a password.
+        field("connectionString", {
+          type: "password",
+          autoComplete: "off",
+          spellCheck: false,
+          placeholder: props.type ? undefined : example,
+        })}
       {field("name")}
       <div className="grid gap-6 sm:grid-cols-2">
         {field("intervalSeconds", { inputMode: "numeric" })}
         {field("timeoutSeconds", { inputMode: "numeric" })}
       </div>
-      {!tcp && field("acceptedStatusCodes")}
-      {!tcp && field("expectedText")}
+      {http && field("acceptedStatusCodes")}
+      {http && field("expectedText")}
       {field("retries", { inputMode: "numeric" })}
-      {tcp ? (
-        field("slowThresholdMs", { inputMode: "numeric" })
-      ) : (
+      {http ? (
         <div className="grid gap-6 sm:grid-cols-2">
           {field("slowThresholdMs", { inputMode: "numeric" })}
           {field("certExpiryDays", { inputMode: "numeric" })}
         </div>
+      ) : (
+        field("slowThresholdMs", { inputMode: "numeric" })
       )}
 
       {channels && (
@@ -138,8 +155,8 @@ export function MonitorForm(props: {
           <legend className="text-sm font-medium">{t("channels.label")}</legend>
           <p id="channelIds-help" className="mt-1.5 text-sm text-muted">
             {channels.length > 0
-              ? t(tcp ? "tcp.channels.help" : "channels.help")
-              : t.rich(tcp ? "tcp.channels.none" : "channels.none", {
+              ? t(service ? "service.channels.help" : "channels.help")
+              : t.rich(service ? "service.channels.none" : "channels.none", {
                   link: (chunks) => (
                     <Link href="/notifications" className="underline hover:text-ink">
                       {chunks}
@@ -183,7 +200,7 @@ export function MonitorForm(props: {
           />
           <div className="flex min-w-0 flex-col gap-1">
             <span className="font-medium">
-              {t(`${tcp ? "tcp.test" : "test"}.result.${state.test.status}`)}
+              {t(`${service ? "service.test" : "test"}.result.${state.test.status}`)}
             </span>
             <span className="text-sm break-words text-muted">
               {[
@@ -194,7 +211,7 @@ export function MonitorForm(props: {
                 .join(" · ")}
             </span>
             <span className="text-sm text-muted">
-              {t(tcp ? "tcp.test.notSaved" : "test.notSaved")}
+              {t(service ? "service.test.notSaved" : "test.notSaved")}
             </span>
           </div>
         </div>
@@ -229,11 +246,17 @@ export function MonitorForm(props: {
   );
 }
 
-/** The fields whose help talks about a site, and so reads differently for a TCP monitor. */
-const tcpHelpFields = ["name", "timeoutSeconds", "retries", "slowThresholdMs"] as const;
+/** The fields whose help talks about a site, and so reads differently for any other type. */
+const serviceHelpFields = ["name", "retries", "slowThresholdMs"] as const;
 
-function hasTcpHelp(name: MonitorField): name is (typeof tcpHelpFields)[number] {
-  return (tcpHelpFields as readonly MonitorField[]).includes(name);
+function hasServiceHelp(name: MonitorField): name is (typeof serviceHelpFields)[number] {
+  return (serviceHelpFields as readonly MonitorField[]).includes(name);
 }
+
+/** What a connection string of each type looks like. Not translated: it is the same everywhere. */
+const connectionExamples = {
+  postgres: "postgres://user:password@host:5432/database",
+  redis: "redis://:password@host:6379",
+} as const;
 
 const testTone = { up: "bg-up", degraded: "bg-degraded", down: "bg-down" } as const;

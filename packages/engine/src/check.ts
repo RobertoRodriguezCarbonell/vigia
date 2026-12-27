@@ -1,6 +1,9 @@
 import { isIP } from "node:net";
 import type { schema } from "@vigia/db";
+import { open } from "@vigia/notify";
 import { runHttpCheck } from "./http";
+import { runPostgresCheck } from "./postgres";
+import { runRedisCheck } from "./redis";
 import { runTcpCheck } from "./tcp";
 
 export type HttpCheckRequest = {
@@ -21,8 +24,23 @@ export type TcpCheckRequest = {
   timeoutMs: number;
 };
 
+export type PostgresCheckRequest = {
+  type: "postgres";
+  /** The connection string, password included: `postgres://user:password@host/database`. */
+  url: string;
+  timeoutMs: number;
+};
+
+export type RedisCheckRequest = {
+  type: "redis";
+  /** The connection string, password included. `rediss://` connects over TLS. */
+  url: string;
+  timeoutMs: number;
+};
+
 /** Everything a check needs to run, with no database in sight. */
-export type CheckRequest = HttpCheckRequest | TcpCheckRequest;
+export type CheckRequest =
+  HttpCheckRequest | TcpCheckRequest | PostgresCheckRequest | RedisCheckRequest;
 
 export type CheckOutcome = {
   status: "up" | "down";
@@ -43,6 +61,10 @@ export const runCheck: CheckRunner = (request) => {
       return runHttpCheck(request);
     case "tcp":
       return runTcpCheck(request);
+    case "postgres":
+      return runPostgresCheck(request);
+    case "redis":
+      return runRedisCheck(request);
   }
 };
 
@@ -51,18 +73,40 @@ type MonitorColumns = {
   config: schema.MonitorConfig;
 };
 
-/** The request that checks a monitor as it is saved. */
+/** The two columns are written together, so the type says which settings these are. */
+export const targetOf = (monitor: MonitorColumns) =>
+  ({ type: monitor.type, config: monitor.config }) as schema.MonitorTarget;
+
+/** The connection string of a database monitor, or null when it cannot be read. */
+export function openConnection(config: schema.SealedMonitorConfig): string | null {
+  const opened = open(config.sealed);
+  return typeof opened === "string" ? opened : null;
+}
+
+/**
+ * The request that checks a monitor as it is saved. Throws when the monitor's
+ * connection string cannot be read: there is nothing to check it with.
+ */
 export function checkRequestFor(
   monitor: MonitorColumns & { timeoutSeconds: number },
 ): CheckRequest {
   const timeoutMs = monitor.timeoutSeconds * 1000;
-  // The two columns are written together, so the type says which settings these are.
-  const target = { type: monitor.type, config: monitor.config } as schema.MonitorTarget;
+  const target = targetOf(monitor);
   switch (target.type) {
     case "http":
       return { type: "http", ...target.config, timeoutMs };
     case "tcp":
       return { type: "tcp", ...target.config, timeoutMs };
+    case "postgres":
+    case "redis": {
+      const url = openConnection(target.config);
+      if (url === null) {
+        throw new Error(
+          "The connection string cannot be read: VIGIA_SECRET is missing or is not the one it was saved with",
+        );
+      }
+      return { type: target.type, url, timeoutMs };
+    }
   }
 }
 
@@ -71,13 +115,32 @@ export function hostAndPort(host: string, port: number): string {
   return `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
 }
 
-/** Where a monitor points, as one line: the URL, or `tcp://host:port`. */
+/**
+ * A connection string as it can be shown: who connects and where, without the
+ * password and without the options, which can hold secrets of their own.
+ */
+export function withoutSecrets(connection: URL): string {
+  const user = connection.username ? `${connection.username}@` : "";
+  const path = connection.pathname === "/" ? "" : connection.pathname;
+  return `${connection.protocol}//${user}${connection.host}${path}`;
+}
+
+/**
+ * Where a monitor points, as one line that is safe to show: the URL,
+ * `tcp://host:port`, or a connection string without its password. Just the
+ * scheme when the connection string cannot be read.
+ */
 export function addressOf(monitor: MonitorColumns): string {
-  const target = { type: monitor.type, config: monitor.config } as schema.MonitorTarget;
+  const target = targetOf(monitor);
   switch (target.type) {
     case "http":
       return target.config.url;
     case "tcp":
       return `tcp://${hostAndPort(target.config.host, target.config.port)}`;
+    case "postgres":
+    case "redis": {
+      const url = openConnection(target.config);
+      return url !== null && URL.canParse(url) ? withoutSecrets(new URL(url)) : `${target.type}://`;
+    }
   }
 }

@@ -18,6 +18,8 @@ export type {
   CheckRequest,
   CheckRunner,
   HttpCheckRequest,
+  PostgresCheckRequest,
+  RedisCheckRequest,
   TcpCheckRequest,
 } from "./check";
 export * from "./history";
@@ -193,7 +195,7 @@ async function checkWithRetries(
   timeLeftMs: () => number,
   monitor: ClaimedMonitor,
 ): Promise<CheckOutcome | null> {
-  const request = checkRequestFor(monitor);
+  const request = () => checkRequestFor(monitor);
   let outcome = await runSafely(runCheck, request);
   for (let retry = 0; retry < monitor.retries && outcome.status === "down"; retry++) {
     if (timeLeftMs() < RETRY_DELAY_MS + monitor.timeoutSeconds * 1000) return null;

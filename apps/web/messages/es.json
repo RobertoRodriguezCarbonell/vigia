@@ -61,6 +61,14 @@
       "tcp": {
         "label": "Puerto TCP",
         "help": "Comprueba que un puerto acepta conexiones, hable lo que hable el servicio."
+      },
+      "postgres": {
+        "label": "Base de datos Postgres",
+        "help": "Se conecta y ejecuta una consulta simple."
+      },
+      "redis": {
+        "label": "Redis",
+        "help": "Se conecta y envía PING."
       }
     },
     "fields": {
@@ -78,6 +86,12 @@
         "label": "Puerto",
         "help": "El puerto en el que escucha el servicio, como 5432.",
         "error": "Escribe un número entero entre 1 y 65535."
+      },
+      "connectionString": {
+        "label": "Cadena de conexión",
+        "help": "Como {example}. Se guarda cifrada y no se vuelve a mostrar.",
+        "keep": "Déjala en blanco para conservar la guardada, que nunca se muestra. Escribe una para sustituirla.",
+        "error": "Escribe una cadena de conexión como {example}."
       },
       "name": {
         "label": "Nombre",
@@ -136,19 +150,16 @@
       "latency": "{ms} ms",
       "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar la web por caída."
     },
-    "tcp": {
+    "service": {
       "fields": {
         "name": {
-          "help": "Opcional. Si lo dejas en blanco, se usan el host y el puerto."
-        },
-        "timeoutSeconds": {
-          "help": "Cuánto esperar a la conexión antes de darlo por caído."
+          "help": "Opcional. Si lo dejas en blanco, toma el nombre de adonde se conecta."
         },
         "retries": {
           "help": "Cuántas veces más se repite una comprobación fallida, con unos segundos de espera, antes de dar el servicio por caído."
         },
         "slowThresholdMs": {
-          "help": "Opcional. Una conexión más lenta muestra el servicio como degradado, no como caído."
+          "help": "Opcional. Una respuesta más lenta muestra el servicio como degradado, no como caído."
         }
       },
       "channels": {
@@ -157,8 +168,8 @@
       },
       "test": {
         "result": {
-          "up": "Funciona: el puerto aceptó la conexión",
-          "degraded": "Conecta, pero se mostraría como degradado",
+          "up": "Funciona: el servicio respondió bien",
+          "degraded": "Responde, pero se mostraría como degradado",
           "down": "Se mostraría como caído"
         },
         "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar el servicio por caído."
