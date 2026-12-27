@@ -1,5 +1,6 @@
 import { type Database, schema } from "@vigia/db";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { addressNameOf } from "./check";
 import { startOfUtcDay } from "./maintenance";
 import { isMonitorId } from "./monitors";
 
@@ -10,6 +11,7 @@ export const STATUS_PAGE_DAYS = 90;
 const MAX_INCIDENTS = 20;
 
 export const MAX_STATUS_PAGE_NAME_LENGTH = 60;
+export const MAX_PUBLIC_NAME_LENGTH = 100;
 /** A logo is shown small; one this size is already more than it needs. */
 export const MAX_LOGO_BYTES = 256 * 1024;
 
@@ -24,7 +26,32 @@ export type StatusPageSettings = {
   logoVersion: string | null;
   /** The monitors the page lists. */
   monitorIds: string[];
+  /** What the page calls the monitors that have a name of their own for it, by monitor id. */
+  publicNames: Record<string, string>;
+  /**
+   * The monitors that were given no name, and so are named after where they
+   * point. The page does not show them unless they get a public name.
+   */
+  namedAfterAddress: string[];
 };
+
+type NamedMonitor = Pick<
+  typeof monitors.$inferSelect,
+  "name" | "type" | "config" | "statusPageName"
+>;
+
+/** Whether a monitor's name is the one it got from where it points, for want of another. */
+const isNamedAfterAddress = (monitor: NamedMonitor) => monitor.name === addressNameOf(monitor);
+
+/**
+ * What the page calls a monitor: its public name, or else its own. Null when
+ * it has neither a public name nor a name that was chosen for it: where a
+ * monitor points is not published.
+ */
+function publicNameOf(monitor: NamedMonitor): string | null {
+  if (monitor.statusPageName) return monitor.statusPageName;
+  return isNamedAfterAddress(monitor) ? null : monitor.name;
+}
 
 /** A number that changes whenever the logo does, for browsers to know when to fetch it again. */
 const versionOf = (logoUpdatedAt: Date | null) => String(logoUpdatedAt?.getTime() ?? 0);
@@ -41,17 +68,19 @@ export async function getStatusPageSettings(db: Database): Promise<StatusPageSet
       })
       .from(statusPage)
       .limit(1),
-    db
-      .select({ id: monitors.id })
-      .from(monitors)
-      .where(eq(monitors.onStatusPage, true))
-      .orderBy(asc(monitors.createdAt), asc(monitors.id)),
+    db.select().from(monitors).orderBy(asc(monitors.createdAt), asc(monitors.id)),
   ]);
   return {
     enabled: row?.enabled ?? false,
     name: row?.name ?? "",
     logoVersion: row?.hasLogo ? versionOf(row.logoUpdatedAt) : null,
-    monitorIds: listed.map((monitor) => monitor.id),
+    monitorIds: listed.filter((monitor) => monitor.onStatusPage).map((monitor) => monitor.id),
+    publicNames: Object.fromEntries(
+      listed.flatMap((monitor) =>
+        monitor.statusPageName ? [[monitor.id, monitor.statusPageName]] : [],
+      ),
+    ),
+    namedAfterAddress: listed.filter(isNamedAfterAddress).map((monitor) => monitor.id),
   };
 }
 
@@ -60,32 +89,69 @@ export type StatusPageInput = {
   name: string;
   /** The monitors the page lists. Ones that do not exist are ignored. */
   monitorIds: string[];
+  /**
+   * What the page calls each monitor, by monitor id. Blank, or left out, the
+   * page uses the monitor's own name.
+   */
+  publicNames?: Record<string, string>;
 };
 
-export type SaveStatusPageResult = { ok: true } | { ok: false; invalid: "name"[] };
+export type SaveStatusPageResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** `name` when the page's name cannot be used. */
+      invalid: "name"[];
+      /**
+       * The monitors whose public name cannot be used: too long, or missing
+       * for a listed monitor that is named after where it points.
+       */
+      monitorIds: string[];
+    };
 
 /**
- * Saves whether the page is on, what it is called and which monitors it
- * lists: those given, and no others.
+ * Saves whether the page is on, what it is called, which monitors it lists
+ * (those given, and no others) and what it calls them. Nothing is saved
+ * unless all of it can be.
  */
 export async function saveStatusPage(
   db: Database,
   input: StatusPageInput,
 ): Promise<SaveStatusPageResult> {
   const name = input.name.trim();
-  if (name.length > MAX_STATUS_PAGE_NAME_LENGTH) return { ok: false, invalid: ["name"] };
-  const listed = input.monitorIds.filter(isMonitorId);
+  const listed = new Set(input.monitorIds.filter(isMonitorId));
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    const all = await tx.select().from(monitors).for("update");
+    const publicNames = new Map(
+      all.map((monitor) => [monitor.id, input.publicNames?.[monitor.id]?.trim() || null]),
+    );
+    const refused = all.filter((monitor) => {
+      const statusPageName = publicNames.get(monitor.id) ?? null;
+      if ((statusPageName?.length ?? 0) > MAX_PUBLIC_NAME_LENGTH) return true;
+      // Listing it would publish nothing: better said now than found out on the page.
+      return listed.has(monitor.id) && publicNameOf({ ...monitor, statusPageName }) === null;
+    });
+    const invalid: "name"[] = name.length > MAX_STATUS_PAGE_NAME_LENGTH ? ["name"] : [];
+    if (invalid.length > 0 || refused.length > 0) {
+      return { ok: false, invalid, monitorIds: refused.map((monitor) => monitor.id) };
+    }
+
     await tx
       .insert(statusPage)
       .values({ id: 1, enabled: input.enabled, name })
       .onConflictDoUpdate({ target: statusPage.id, set: { enabled: input.enabled, name } });
-    await tx.update(monitors).set({
-      onStatusPage: listed.length > 0 ? sql`${inArray(monitors.id, listed)}` : sql`false`,
-    });
+    for (const monitor of all) {
+      await tx
+        .update(monitors)
+        .set({
+          onStatusPage: listed.has(monitor.id),
+          statusPageName: publicNames.get(monitor.id) ?? null,
+        })
+        .where(eq(monitors.id, monitor.id));
+    }
+    return { ok: true };
   });
-  return { ok: true };
 }
 
 /** What kind of image the bytes are, going by how they start. Null when it is none a logo can be. */
@@ -184,7 +250,8 @@ export type PublicIncident = {
 /**
  * What the public status page shows, and nothing more: no addresses and no
  * messages from the checks, which could say more about the installation than
- * its owner meant to publish.
+ * its owner meant to publish. A monitor named after where it points, with no
+ * public name, is left out for the same reason.
  */
 export type PublicStatus = {
   name: string;
@@ -203,11 +270,17 @@ export async function getPublicStatus(
   const [page] = await db.select().from(statusPage).limit(1);
   if (!page?.enabled) return null;
 
-  const listed = await db
-    .select({ id: monitors.id, name: monitors.name, status: monitors.status })
+  const chosen = await db
+    .select()
     .from(monitors)
     .where(eq(monitors.onStatusPage, true))
     .orderBy(asc(monitors.createdAt), asc(monitors.id));
+  // Saving refuses a listed monitor with nothing to call it, but a monitor can
+  // lose its name afterwards: checked again here, where it counts.
+  const listed = chosen.flatMap((monitor) => {
+    const name = publicNameOf(monitor);
+    return name === null ? [] : [{ id: monitor.id, name, status: monitor.status }];
+  });
   const ids = listed.map((monitor) => monitor.id);
   const base = {
     name: page.name,

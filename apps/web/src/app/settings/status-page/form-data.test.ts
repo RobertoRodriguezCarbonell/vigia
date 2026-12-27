@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLogoFile, readStatusPageForm } from "./form-data";
+import { publicNameField, readLogoFile, readStatusPageForm } from "./form-data";
 
 describe("reading the status page form", () => {
   it("reads whether it is published, its name and the monitors that were ticked", () => {
@@ -13,6 +13,7 @@ describe("reading the status page form", () => {
       enabled: true,
       name: " Acme status ",
       monitorIds: ["monitor-1", "monitor-2"],
+      publicNames: {},
     });
   });
 
@@ -21,6 +22,21 @@ describe("reading the status page form", () => {
       enabled: false,
       name: "",
       monitorIds: [],
+      publicNames: {},
+    });
+  });
+
+  it("reads the public name typed for each monitor, ticked or not", () => {
+    const data = new FormData();
+    data.append("monitorIds", "monitor-1");
+    data.set(publicNameField("monitor-1"), " Shop ");
+    data.set(publicNameField("monitor-2"), "");
+    data.set("publicName.", "nobody's");
+    data.set(publicNameField("monitor-3"), new Blob(["x"]));
+
+    expect(readStatusPageForm(data).publicNames).toEqual({
+      "monitor-1": " Shop ",
+      "monitor-2": "",
     });
   });
 

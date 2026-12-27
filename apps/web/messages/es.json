@@ -641,8 +641,13 @@
     },
     "monitors": {
       "label": "Servicios que muestra",
-      "help": "Cada uno aparece con el nombre de su monitor. Su dirección y lo que dicen sus comprobaciones no se muestran nunca.",
-      "none": "Todavía no hay monitores. Añade uno y elígelo aquí."
+      "help": "Marca los monitores que quieres mostrar. Cada uno aparece con su nombre público o, si no le pones ninguno, con el nombre de su monitor. Lo que dicen sus comprobaciones no se muestra nunca.",
+      "none": "Todavía no hay monitores. Añade uno y elígelo aquí.",
+      "publicName": "Nombre público de {monitor}",
+      "placeholder": "El mismo que el monitor: {monitor}",
+      "placeholderRequired": "Necesario para mostrarlo",
+      "namedAfterAddress": "Este monitor no tiene nombre propio, así que se llama como la dirección a la que apunta. Ponle un nombre público para mostrarlo.",
+      "error": "Ponle un nombre público de hasta {maxPublicNameLength} caracteres: sin él, la página mostraría adónde apunta este monitor."
     },
     "save": "Guardar",
     "saving": "Guardando…",

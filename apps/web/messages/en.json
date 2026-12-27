@@ -641,8 +641,13 @@
     },
     "monitors": {
       "label": "Services it shows",
-      "help": "Each one appears under its monitor's name. Its address and what its checks say are never shown.",
-      "none": "No monitors yet. Add one and choose it here."
+      "help": "Tick the monitors to show. Each appears under its public name or, if you give it none, under its monitor's name. What its checks say is never shown.",
+      "none": "No monitors yet. Add one and choose it here.",
+      "publicName": "Public name of {monitor}",
+      "placeholder": "Same as the monitor: {monitor}",
+      "placeholderRequired": "Needed to show it",
+      "namedAfterAddress": "This monitor has no name of its own, so it is named after where it points. Give it a public name to show it.",
+      "error": "Give it a public name of up to {maxPublicNameLength} characters: without one, the page would show where this monitor points."
     },
     "save": "Save",
     "saving": "Saving…",

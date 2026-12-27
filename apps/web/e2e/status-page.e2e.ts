@@ -197,4 +197,35 @@ test.describe
       await expect(page.getByText(/Esa imagen es demasiado grande/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Subir logo" })).toBeDisabled();
     });
+
+    test("cannot publish a monitor under a name that is where it points", async ({
+      page,
+      browser,
+    }) => {
+      await page.goto("/login");
+      await page.getByLabel("Email").fill(sample.admin.email);
+      await page.getByLabel("Contraseña").fill(sample.admin.password);
+      await page.getByRole("button", { name: "Iniciar sesión" }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await page.goto("/settings/status-page");
+
+      await page.getByRole("checkbox", { name: sample.unnamed, exact: true }).check();
+      await page.getByRole("button", { name: "Guardar" }).click();
+      await expect(page.getByText(/sin él, la página mostraría adónde apunta/)).toBeVisible();
+
+      const visitor = await (await browser.newContext()).newPage();
+      await visitor.goto("/status");
+      expect(await visitor.content()).not.toContain("corp.example");
+
+      // What was ticked is still ticked: only the name was missing.
+      await expect(page.getByRole("checkbox", { name: sample.unnamed, exact: true })).toBeChecked();
+      await page.getByLabel(`Nombre público de ${sample.unnamed}`).fill("Cola de pedidos");
+      await page.getByRole("button", { name: "Guardar" }).click();
+      await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
+
+      await visitor.goto("/status");
+      await expect(service(visitor, "Cola de pedidos")).toContainText("Funciona");
+      expect(await visitor.content()).not.toContain("corp.example");
+      await visitor.context().close();
+    });
   });

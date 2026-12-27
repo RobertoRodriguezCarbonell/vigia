@@ -127,10 +127,11 @@ Anyone can open it without signing in.
 
 - It is off until you turn it on. While it is off, `/status` answers "not
   found".
-- You choose which monitors it shows. Each appears under its monitor's name:
-  give them names you are happy to make public.
+- You choose which monitors it shows, and can give each a public name. Without
+  one, a monitor appears under its own name.
 - It never shows where a monitor points or what its checks said, only whether
-  the service works.
+  the service works. A monitor you gave no name is named after where it
+  points, so it is not shown until it has a public name.
 - You can give the page a name and a logo: a PNG, JPEG, GIF or WebP image of
   up to 256 KB. The logo is kept in the database, so it works the same on
   Docker and on Vercel.

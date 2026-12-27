@@ -6,7 +6,6 @@ import { createTestDatabase } from "@vigia/db/testing";
 import {
   type CheckOutcome,
   createMonitor,
-  type HttpCheckRequest,
   runTick,
   saveStatusPage,
   setDefaultLocale,
@@ -64,6 +63,12 @@ async function seed(db: Database): Promise<void> {
   const api = await add(sample.services.down);
   const blog = await add(sample.services.degraded, 500);
   await add(sample.hidden);
+  const unnamed = await createMonitor(
+    db,
+    { type: "tcp", host: "queue.corp.example", port: 5672 },
+    { now: daysAgo(5, 0) },
+  );
+  if (!unnamed.ok) throw new Error("Could not add the unnamed monitor");
 
   /** One tick in which the named services get that answer and the rest are fine. */
   const tick = (at: Date, answers: Record<string, CheckOutcome> = {}) =>
@@ -72,7 +77,8 @@ async function seed(db: Database): Promise<void> {
       now: at,
       wait: async () => {},
       runCheck: async (request) => {
-        const { url } = request as HttpCheckRequest;
+        // The monitor without a name checks a port, and has no address of this kind.
+        const url = request.type === "http" ? request.url : "";
         const name = Object.keys(answers).find((key) => url.includes(`//${key.toLowerCase()}.`));
         return name ? (answers[name] as CheckOutcome) : up;
       },

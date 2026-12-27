@@ -2,6 +2,7 @@ import {
   getStatusPageSettings,
   listMonitors,
   MAX_LOGO_BYTES,
+  MAX_PUBLIC_NAME_LENGTH,
   MAX_STATUS_PAGE_NAME_LENGTH,
   type StatusPageSettings,
 } from "@vigia/engine";
@@ -74,8 +75,11 @@ export default async function StatusPageSettingsPage() {
               enabled={setup.settings.enabled}
               name={setup.settings.name}
               monitorIds={setup.settings.monitorIds}
+              publicNames={setup.settings.publicNames}
+              namedAfterAddress={setup.settings.namedAfterAddress}
               monitors={setup.monitors}
               maxNameLength={MAX_STATUS_PAGE_NAME_LENGTH}
+              maxPublicNameLength={MAX_PUBLIC_NAME_LENGTH}
             />
             <section className="flex flex-col gap-6 border-t border-line pt-8">
               <h2 className="text-xl font-semibold tracking-tight">{t("logo.title")}</h2>

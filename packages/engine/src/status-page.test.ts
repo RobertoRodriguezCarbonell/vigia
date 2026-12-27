@@ -13,6 +13,7 @@ import {
   saveStatusPage,
   setStatusPageLogo,
   sniffLogoType,
+  updateMonitor,
 } from "./index";
 
 /** A moment in UTC, written as "2026-12-20 10:00". */
@@ -86,6 +87,8 @@ describe("the status page", () => {
         name: "",
         logoVersion: null,
         monitorIds: [],
+        publicNames: {},
+        namedAfterAddress: [],
       });
     });
 
@@ -106,6 +109,8 @@ describe("the status page", () => {
         name: "Acme status",
         logoVersion: null,
         monitorIds: [shop, api],
+        publicNames: {},
+        namedAfterAddress: [],
       });
     });
 
@@ -134,12 +139,142 @@ describe("the status page", () => {
         monitorIds: [],
       });
 
-      expect(result).toEqual({ ok: false, invalid: ["name"] });
+      expect(result).toEqual({ ok: false, invalid: ["name"], monitorIds: [] });
       expect(await getStatusPageSettings(testDb.db)).toMatchObject({
         enabled: true,
         name: "Acme status",
         monitorIds: [shop],
       });
+    });
+  });
+
+  describe("what it calls a monitor", () => {
+    /** A monitor that was given no name, and so is named after where it points. */
+    async function unnamed(input: Parameters<typeof createMonitor>[1]) {
+      const result = await createMonitor(testDb.db, input, { now: at("2026-12-20 09:00") });
+      if (!result.ok) throw new Error("Invalid monitor");
+      return result.id;
+    }
+    const names = async () =>
+      (await getPublicStatus(testDb.db, { now: at("2026-12-25 10:00") }))?.services.map(
+        (service) => service.name,
+      );
+
+    it("is the monitor's own name, unless the page is given another for it", async () => {
+      const shop = await monitor("Shop", "2026-12-20 09:00");
+      const api = await monitor("api-prod-eu-2", "2026-12-20 09:01");
+
+      const result = await saveStatusPage(testDb.db, {
+        enabled: true,
+        name: "Acme status",
+        monitorIds: [shop, api],
+        publicNames: { [api]: "  API  ", [shop]: " " },
+      });
+
+      expect(result).toEqual({ ok: true });
+      expect(await names()).toEqual(["Shop", "API"]);
+      expect((await getStatusPageSettings(testDb.db)).publicNames).toEqual({ [api]: "API" });
+    });
+
+    it("tells which monitors are named after where they point", async () => {
+      const named = await monitor("Shop");
+      const web = await unnamed({ url: "https://shop.corp.example/health" });
+      const port = await unnamed({ type: "tcp", host: "10.0.0.7", port: 5432 });
+      const database = await unnamed({
+        type: "postgres",
+        connectionString: "postgres://shop:s3cret-word@db.corp.example:5432/shop",
+      });
+      const record = await unnamed({
+        type: "dns",
+        hostname: "corp.example",
+        expectedValue: "192.0.2.1",
+      });
+      const job = await unnamed({ type: "heartbeat", name: "Backup" });
+
+      const { namedAfterAddress } = await getStatusPageSettings(testDb.db);
+
+      expect([...namedAfterAddress].sort()).toEqual([web, port, database, record].sort());
+      expect(namedAfterAddress).not.toContain(named);
+      expect(namedAfterAddress).not.toContain(job);
+    });
+
+    it("refuses to list a monitor named after where it points until it has a public name", async () => {
+      const shop = await monitor("Shop", "2026-12-20 09:00");
+      const database = await unnamed({ type: "tcp", host: "db.corp.example", port: 5432 });
+
+      const refused = await saveStatusPage(testDb.db, {
+        enabled: true,
+        name: "Acme status",
+        monitorIds: [shop, database],
+      });
+
+      expect(refused).toEqual({ ok: false, invalid: [], monitorIds: [database] });
+      // Nothing of it was saved: the page is still off.
+      expect(await getStatusPageSettings(testDb.db)).toMatchObject({
+        enabled: false,
+        monitorIds: [],
+      });
+
+      const named = await saveStatusPage(testDb.db, {
+        enabled: true,
+        name: "Acme status",
+        monitorIds: [shop, database],
+        publicNames: { [database]: "Database" },
+      });
+
+      expect(named).toEqual({ ok: true });
+      expect(await names()).toEqual(expect.arrayContaining(["Shop", "Database"]));
+      const published = JSON.stringify(
+        await getPublicStatus(testDb.db, { now: at("2026-12-25 10:00") }),
+      );
+      expect(published).not.toContain("corp.example");
+    });
+
+    it("lets a monitor named after where it points stay off the page without a public name", async () => {
+      const shop = await monitor("Shop");
+      await unnamed({ type: "tcp", host: "db.corp.example", port: 5432 });
+
+      expect(await publish([shop])).toEqual({ ok: true });
+    });
+
+    it("refuses a public name that is too long", async () => {
+      const shop = await monitor("Shop");
+
+      const result = await saveStatusPage(testDb.db, {
+        enabled: true,
+        name: "Acme status",
+        monitorIds: [],
+        publicNames: { [shop]: "x".repeat(101) },
+      });
+
+      expect(result).toEqual({ ok: false, invalid: [], monitorIds: [shop] });
+    });
+
+    it("leaves a listed monitor out if it later loses the name it was listed under", async () => {
+      const shop = await monitor("Shop", "2026-12-20 09:00");
+      const api = await monitor("API", "2026-12-20 09:01");
+      await publish([shop, api]);
+
+      // Saved again without a name, it goes back to being named after its address.
+      await updateMonitor(testDb.db, api, { url: "https://api.corp.example/health" });
+
+      expect(await names()).toEqual(["Shop"]);
+      const published = JSON.stringify(
+        await getPublicStatus(testDb.db, { now: at("2026-12-25 10:00") }),
+      );
+      expect(published).not.toContain("corp.example");
+      expect((await getStatusPageSettings(testDb.db)).namedAfterAddress).toEqual([api]);
+    });
+
+    it("does not list the outages of a monitor it leaves out", async () => {
+      const api = await monitor("API");
+      await publish([api]);
+      await tick("2026-12-25 09:30", { API: down });
+      await updateMonitor(testDb.db, api, { url: "https://api.corp.example/health" });
+
+      const status = await getPublicStatus(testDb.db, { now: at("2026-12-25 10:00") });
+
+      expect(status).toMatchObject({ services: [], incidents: [] });
     });
   });
 

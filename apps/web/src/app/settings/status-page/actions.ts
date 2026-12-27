@@ -24,19 +24,27 @@ export async function saveStatusPageSettings(
 ): Promise<StatusPageFormState> {
   await requireAdmin();
   const input = readStatusPageForm(formData);
+  const state = { ...input, invalidName: false, invalidMonitorIds: [] };
   const db = getDb();
-  if (!db) return { ...input, outcome: "notSaved" };
+  if (!db) return { ...state, outcome: "notSaved" };
 
   try {
     const result = await saveStatusPage(db, input);
-    if (!result.ok) return { ...input, outcome: "invalid" };
+    if (!result.ok) {
+      return {
+        ...state,
+        invalidName: result.invalid.includes("name"),
+        invalidMonitorIds: result.monitorIds,
+        outcome: "invalid",
+      };
+    }
   } catch (error) {
     console.error("Could not save the status page:", error);
-    return { ...input, outcome: "notSaved" };
+    return { ...state, outcome: "notSaved" };
   }
 
   refreshPages();
-  return { ...input, name: input.name.trim(), outcome: "saved" };
+  return { ...state, name: input.name.trim(), outcome: "saved" };
 }
 
 /** Sets the logo to the image that was chosen. */

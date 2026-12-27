@@ -123,8 +123,14 @@ export const monitors = pgTable(
      * with it is that monitor's job. Random, and unique among monitors.
      */
     heartbeatToken: text("heartbeat_token").unique(),
-    /** Whether the public status page lists this monitor, under its name. */
+    /** Whether the public status page lists this monitor. */
     onStatusPage: boolean("on_status_page").notNull().default(false),
+    /**
+     * What the status page calls it, or null to use its name. A monitor that
+     * was given no name is named after where it points, which is not for
+     * publishing: such a monitor needs one of these to be listed.
+     */
+    statusPageName: text("status_page_name"),
     /** When the heartbeat address was last called. */
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true, mode: "date" }),
     // The latest result, repeated here so listing monitors needs no join.
