@@ -45,9 +45,10 @@ export type HttpMonitorConfig = {
   /** Text the response must contain, or null when any body will do. */
   expectedText: string | null;
   /**
-   * Whether the check may reach a private network: this machine, or an
-   * address inside its owner's network. Monitors saved before this existed
-   * have none, and go by whether their URL is itself such an address.
+   * Whether its owner said the address is inside a private network, so the
+   * check may go there. Only what was said: an address that is itself a
+   * private one (`localhost`, `10.0.0.5`) is allowed without it, for as long
+   * as that is the address.
    */
   allowPrivate?: boolean;
 };

@@ -21,6 +21,9 @@ forbidden.addAddress("192.0.0.192", "ipv4");
 forbidden.addAddress("168.63.129.16", "ipv4");
 forbidden.addAddress("fd20:ce::254", "ipv6");
 forbidden.addSubnet("fd00:ec2::", 32, "ipv6");
+// Translation set up locally: it leads to some IPv4 address, and where in the
+// address that one is written is for each network to say. It could be any.
+forbidden.addSubnet("64:ff9b:1::", 48, "ipv6");
 
 const privateIpv4 = new BlockList();
 for (const [network, prefix] of [
@@ -76,8 +79,8 @@ const ipv4From = (high: number, low: number) =>
  * The IPv4 address an IPv6 one stands for, or null when it stands for none.
  * There are several ways to write one inside the other, and a connection to
  * any of them can end at the IPv4 address: mapped (`::ffff:10.0.0.1`),
- * compatible (`::10.0.0.1`), translated (`64:ff9b::a00:1`, and the local
- * `64:ff9b:1::/48`) and 6to4 (`2002:a00:1::`).
+ * compatible (`::10.0.0.1`), translated (`64:ff9b::a00:1`) and 6to4
+ * (`2002:a00:1::`).
  */
 function embeddedIpv4(groups: number[]): string | null {
   const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [
@@ -95,7 +98,10 @@ function embeddedIpv4(groups: number[]): string | null {
   if (leadingZeros && g4 === 0 && g5 === 0xffff) return ipv4From(g6, g7);
   if (leadingZeros && g4 === 0xffff && g5 === 0) return ipv4From(g6, g7);
   if (leadingZeros && g4 === 0 && g5 === 0 && (g6 !== 0 || g7 > 1)) return ipv4From(g6, g7);
-  if (g0 === 0x64 && g1 === 0xff9b && (g2 === 0 || g2 === 1)) return ipv4From(g6, g7);
+  // Translated: only the well-known prefix says where its IPv4 address is.
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    return ipv4From(g6, g7);
+  }
   if (g0 === 0x2002) return ipv4From(g1, g2);
   return null;
 }

@@ -13,7 +13,7 @@ import {
 } from "./check";
 import { DNS_RECORD_TYPES, readDnsName, readExpectedValue } from "./dns";
 import { firstHeartbeatDue, newHeartbeatToken } from "./heartbeat";
-import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes, pointsAtPrivateAddress } from "./http";
+import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
 import { closeOpenIncident } from "./incidents";
 import { type CheckVerdict, judge, runSafely } from "./judge";
 import { readPostgresConnection } from "./postgres";
@@ -150,7 +150,10 @@ export type HttpMonitor = MonitorBase & {
   acceptedStatusCodes: string;
   expectedText: string | null;
   certExpiryDays: number;
-  /** Whether its checks may reach a private network. */
+  /**
+   * Whether its owner said the address is inside a private network. An
+   * address that is itself a private one needs no saying, and has none.
+   */
   allowPrivate: boolean;
 };
 
@@ -249,7 +252,7 @@ function parseHttpTarget(input: HttpMonitorInput): ParsedTarget {
         url: url.href,
         acceptedStatusCodes,
         expectedText,
-        allowPrivate: input.allowPrivate === true || pointsAtPrivateAddress(url.href),
+        allowPrivate: input.allowPrivate === true,
       },
     },
     defaultName: url?.host ?? "",
@@ -593,7 +596,7 @@ function toMonitor(row: MonitorRow): Monitor {
         ...base,
         type: "http",
         ...target.config,
-        allowPrivate: target.config.allowPrivate ?? pointsAtPrivateAddress(target.config.url),
+        allowPrivate: target.config.allowPrivate === true,
         certExpiryDays: row.certExpiryDays,
       };
     case "tcp":

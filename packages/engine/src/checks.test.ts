@@ -9,6 +9,7 @@ import {
   listChecks,
   listMonitors,
   runTick,
+  updateMonitor,
 } from "./index";
 
 const at = (time: string) => new Date(`2026-12-25T${time}Z`);
@@ -109,12 +110,13 @@ describe("checking monitors on a tick", () => {
         now: at("10:00:05"),
         runCheck: network.runCheck,
       });
-      const [monitor] = await listMonitors(testDb.db);
-      const [request] = network.requests as HttpCheckRequest[];
-      // What the form shows and what the check is told are the same thing.
-      expect(monitor?.type === "http" && monitor.allowPrivate).toBe(request?.allowPrivate);
-      return request?.allowPrivate;
+      return (network.requests[0] as HttpCheckRequest).allowPrivate;
     }
+    /** Whether the monitor is saved as one its owner said is inside a private network. */
+    const saidSo = async () => {
+      const [monitor] = await listMonitors(testDb.db);
+      return monitor?.type === "http" && monitor.allowPrivate;
+    };
 
     it("is no for an address out on the internet, unless the monitor says it is inside", async () => {
       expect(await allowed({ url: "https://example.com" })).toBe(false);
@@ -137,6 +139,43 @@ describe("checking monitors on a tick", () => {
       for (const url of inside) expect(await allowed({ url }), url).toBe(true);
       // Even if the form sent the box unticked: typing the address is saying so.
       expect(await allowed({ url: "http://10.0.0.5", allowPrivate: false })).toBe(true);
+    });
+
+    it("keeps what the address says apart from what the owner said", async () => {
+      await allowed({ url: "http://localhost:3000" });
+      expect(await saidSo()).toBe(false);
+
+      await allowed({ url: "https://intranet.corp.example", allowPrivate: true });
+      expect(await saidSo()).toBe(true);
+    });
+
+    it("stops being yes when a monitor of this machine is pointed at the internet", async () => {
+      const created = await createMonitor(testDb.db, { url: "http://localhost:3000" });
+      if (!created.ok) throw new Error("Invalid monitor");
+      await testDb.db.delete(schema.checkResults);
+      // The edit form sends back what the monitor has: no box ticked, since nobody ticked it.
+      const [saved] = await listMonitors(testDb.db);
+      await updateMonitor(
+        testDb.db,
+        created.id,
+        {
+          url: "https://example.com",
+          allowPrivate: saved?.type === "http" && saved.allowPrivate,
+        },
+        { now: at("10:01:00") },
+      );
+      const network = fakeNetwork(() => up);
+
+      await runTick(testDb.db, {
+        source: "worker",
+        now: at("10:01:05"),
+        runCheck: network.runCheck,
+      });
+
+      const request = (network.requests as HttpCheckRequest[]).find((each) =>
+        each.url.includes("example.com"),
+      );
+      expect(request?.allowPrivate).toBe(false);
     });
 
     it("is not said by an address that only looks like one, or that no check may reach", async () => {

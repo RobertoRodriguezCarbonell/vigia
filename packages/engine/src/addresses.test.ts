@@ -71,7 +71,6 @@ describe("what kind of place an address is", () => {
         `::ffff:0:${high}:${low}`, // mapped, the other way
         `::${high}:${low}`, // compatible
         `64:ff9b::${high}:${low}`, // translated
-        `64:ff9b:1::${high}:${low}`, // translated, locally
         `2002:${high}:${low}::1`, // 6to4
       ];
       for (const address of spellings) expect(classifyAddress(address), address).toBe(kind);
@@ -81,6 +80,14 @@ describe("what kind of place an address is", () => {
     hiding("10.0.0.7", "private");
     hiding("127.0.0.1", "private");
     hiding("93.184.216.34", "public");
+  });
+
+  it("does not guess at a translated address that does not say where its IPv4 address is", () => {
+    // Set up locally, the IPv4 address can be anywhere in it: here, a metadata address in the middle.
+    expect(classifyAddress("64:ff9b:1:a9fe:a9:fe00::")).toBe("forbidden");
+    expect(classifyAddress("64:ff9b:1::5db8:d822")).toBe("forbidden");
+    // Not the well-known prefix, whatever its last 32 bits look like.
+    expect(classifyAddress("64:ff9b:0:1::5db8:d822")).toBe("private");
   });
 
   it("takes what is not an address at all as forbidden", () => {

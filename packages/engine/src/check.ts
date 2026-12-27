@@ -113,7 +113,9 @@ export function checkRequestFor(
         url: target.config.url,
         acceptedStatusCodes: target.config.acceptedStatusCodes,
         expectedText: target.config.expectedText,
-        allowPrivate: target.config.allowPrivate ?? pointsAtPrivateAddress(target.config.url),
+        // Said by its owner, or by the address as it is now: never by an address it used to have.
+        allowPrivate:
+          target.config.allowPrivate === true || pointsAtPrivateAddress(target.config.url),
         timeoutMs,
       };
     case "tcp":
