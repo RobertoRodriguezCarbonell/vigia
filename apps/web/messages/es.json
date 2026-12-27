@@ -103,6 +103,75 @@
       "label": "Avisar por",
       "help": "Estos canales reciben un aviso cuando el sitio cae, se degrada o se recupera.",
       "none": "Todavía no hay canales de aviso. <link>Añade uno</link> para enterarte cuando el sitio caiga."
+    },
+    "test": {
+      "run": "Probar",
+      "running": "Probando…",
+      "result": {
+        "up": "Funciona: la web respondió bien",
+        "degraded": "Responde, pero se mostraría como degradada",
+        "down": "Se mostraría como caída"
+      },
+      "latency": "{ms} ms",
+      "notSaved": "No se ha guardado nada. Ha sido un único intento: una comprobación real reintenta antes de dar la web por caída."
+    }
+  },
+  "EditMonitor": {
+    "title": "Editar monitor",
+    "back": "← Monitor",
+    "intro": "Los cambios se aplican desde la siguiente comprobación. El monitor conserva sus resultados e incidentes.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "unreachable": "No se pudo leer el monitor. Comprueba que la base de datos está en marcha y vuelve a intentarlo."
+  },
+  "MonitorDetail": {
+    "title": "Monitor",
+    "back": "← Monitores",
+    "unreachable": "No se pudo leer el monitor. Comprueba que la base de datos está en marcha y vuelve a intentarlo.",
+    "edit": "Editar",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "delete": "Borrar",
+    "deleteConfirm": "¿Borrar el monitor «{name}»? Sus resultados e incidentes se borran con él.",
+    "notifications": "Avisos",
+    "paused": "Este monitor está pausado, así que no se está comprobando. El tiempo que pase pausado cuenta como sin datos: ni arriba ni caído.",
+    "availabilityTitle": "Disponibilidad",
+    "chart": {
+      "title": "Tiempo de respuesta",
+      "rangeLabel": "Periodo",
+      "range": {
+        "24h": "24 horas",
+        "30d": "30 días"
+      },
+      "help": {
+        "24h": "La respuesta media de cada cuarto de hora. Los huecos son ratos sin comprobaciones.",
+        "30d": "La respuesta media de cada día, en UTC. Los huecos son días sin comprobaciones."
+      },
+      "empty": "Todavía no hay respuestas en este periodo.",
+      "ms": "{ms} ms",
+      "noData": "Sin datos",
+      "checks": "{count, plural, one {# comprobación} other {# comprobaciones}}",
+      "failed": "{count, plural, one {# fallida} other {# fallidas}}",
+      "failedKey": "Comprobaciones fallidas",
+      "slowFrom": "Lento a partir de {ms} ms",
+      "tableCaption": "Tiempo de respuesta por periodo",
+      "columns": {
+        "when": "Cuándo",
+        "average": "Media",
+        "checks": "Comprobaciones",
+        "failed": "Fallidas"
+      }
+    },
+    "incidents": {
+      "title": "Incidentes",
+      "empty": "Ningún incidente hasta ahora.",
+      "ongoing": "Sigue caído",
+      "lasted": "Duró {duration}",
+      "more": "Se muestran los {count} más recientes."
+    },
+    "checks": {
+      "title": "Últimas comprobaciones",
+      "empty": "Todavía no hay comprobaciones."
     }
   },
   "LanguageSwitcher": {

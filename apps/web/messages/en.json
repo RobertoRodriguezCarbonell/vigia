@@ -103,6 +103,75 @@
       "label": "Notify through",
       "help": "These channels are told when the site goes down, becomes degraded or recovers.",
       "none": "No notification channels yet. <link>Add one</link> to be told when the site goes down."
+    },
+    "test": {
+      "run": "Test",
+      "running": "Testing…",
+      "result": {
+        "up": "It works: the site answered well",
+        "degraded": "It answers, but it would show as degraded",
+        "down": "It would show as down"
+      },
+      "latency": "{ms} ms",
+      "notSaved": "Nothing was saved. This was a single attempt: a real check retries before it calls the site down."
+    }
+  },
+  "EditMonitor": {
+    "title": "Edit monitor",
+    "back": "← Monitor",
+    "intro": "Changes apply from the next check. The monitor keeps its results and incidents.",
+    "save": "Save",
+    "saving": "Saving…",
+    "unreachable": "The monitor could not be read. Check that the database is running and try again."
+  },
+  "MonitorDetail": {
+    "title": "Monitor",
+    "back": "← Monitors",
+    "unreachable": "The monitor could not be read. Check that the database is running and try again.",
+    "edit": "Edit",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteConfirm": "Delete the monitor “{name}”? Its results and incidents are deleted with it.",
+    "notifications": "Notifications",
+    "paused": "This monitor is paused, so it is not being checked. The time it stays paused counts as no data: neither up nor down.",
+    "availabilityTitle": "Availability",
+    "chart": {
+      "title": "Response time",
+      "rangeLabel": "Period",
+      "range": {
+        "24h": "24 hours",
+        "30d": "30 days"
+      },
+      "help": {
+        "24h": "The average answer in each quarter of an hour. Gaps are times without checks.",
+        "30d": "The average answer of each day, in UTC. Gaps are days without checks."
+      },
+      "empty": "No answers in this period yet.",
+      "ms": "{ms} ms",
+      "noData": "No data",
+      "checks": "{count, plural, one {# check} other {# checks}}",
+      "failed": "{count, plural, one {# failed} other {# failed}}",
+      "failedKey": "Failed checks",
+      "slowFrom": "Slow from {ms} ms",
+      "tableCaption": "Response time by period",
+      "columns": {
+        "when": "When",
+        "average": "Average",
+        "checks": "Checks",
+        "failed": "Failed"
+      }
+    },
+    "incidents": {
+      "title": "Incidents",
+      "empty": "No incidents so far.",
+      "ongoing": "Still down",
+      "lasted": "Lasted {duration}",
+      "more": "Showing the latest {count}."
+    },
+    "checks": {
+      "title": "Latest checks",
+      "empty": "No checks yet."
     }
   },
   "LanguageSwitcher": {

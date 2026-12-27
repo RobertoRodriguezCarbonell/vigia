@@ -1,8 +1,14 @@
 import { type Database, schema } from "@vigia/db";
 import { attachChannels } from "@vigia/notify";
 import { and, asc, eq } from "drizzle-orm";
-import { DEFAULT_ACCEPTED_STATUS_CODES, parseStatusCodes } from "./http";
+import {
+  type CheckRunner,
+  DEFAULT_ACCEPTED_STATUS_CODES,
+  parseStatusCodes,
+  runHttpCheck,
+} from "./http";
 import { closeOpenIncident } from "./incidents";
+import { type CheckVerdict, judge, runSafely } from "./judge";
 
 /** The worker ticks every few seconds, so anything shorter would not be honoured. */
 export const MIN_INTERVAL_SECONDS = 30;
@@ -84,13 +90,20 @@ function parseHttpUrl(text: string): URL | null {
 const isWholeNumberBetween = (value: number, min: number, max: number) =>
   Number.isInteger(value) && value >= min && value <= max;
 
-/** Creates an HTTP monitor, due for its first check straight away. */
-export async function createMonitor(
-  db: Database,
+type ParsedMonitor = {
+  name: string;
+  config: schema.HttpMonitorConfig;
+  intervalSeconds: number;
+  timeoutSeconds: number;
+  retries: number;
+  slowThresholdMs: number | null;
+  certExpiryDays: number;
+};
+
+/** Fills in the defaults and checks every field. Whatever is left blank gets its default. */
+function parseMonitorInput(
   input: MonitorInput,
-  options: { now?: Date } = {},
-): Promise<CreateMonitorResult> {
-  const now = options.now ?? new Date();
+): { ok: true; monitor: ParsedMonitor } | { ok: false; invalid: MonitorField[] } {
   const url = parseHttpUrl(input.url.trim());
   const name = input.name?.trim() || url?.host || "";
   const intervalSeconds = input.intervalSeconds ?? monitorDefaults.intervalSeconds;
@@ -125,27 +138,135 @@ export async function createMonitor(
   }
   if (!url || invalid.length > 0) return { ok: false, invalid };
 
+  return {
+    ok: true,
+    monitor: {
+      name,
+      config: { url: url.href, acceptedStatusCodes, expectedText },
+      intervalSeconds,
+      timeoutSeconds,
+      retries,
+      slowThresholdMs,
+      certExpiryDays,
+    },
+  };
+}
+
+/** Creates an HTTP monitor, due for its first check straight away. */
+export async function createMonitor(
+  db: Database,
+  input: MonitorInput,
+  options: { now?: Date } = {},
+): Promise<CreateMonitorResult> {
+  const now = options.now ?? new Date();
+  const parsed = parseMonitorInput(input);
+  if (!parsed.ok) return parsed;
+
   // One transaction: the first check may run at once, and must already find the channels.
   return db.transaction(async (tx) => {
     const [created] = await tx
       .insert(schema.monitors)
-      .values({
-        name,
-        type: "http",
-        config: { url: url.href, acceptedStatusCodes, expectedText },
-        intervalSeconds,
-        timeoutSeconds,
-        retries,
-        slowThresholdMs,
-        certExpiryDays,
-        nextCheckAt: now,
-        createdAt: now,
-      })
+      .values({ ...parsed.monitor, type: "http", nextCheckAt: now, createdAt: now })
       .returning({ id: schema.monitors.id });
     const id = (created as { id: string }).id;
     await attachChannels(tx, id, input.channelIds ?? []);
     return { ok: true, id };
   });
+}
+
+export type UpdateMonitorResult =
+  { ok: true } | { ok: false; invalid: MonitorField[] } | { ok: false; notFound: true };
+
+/**
+ * Replaces a monitor's settings, with the same rules and defaults as when it
+ * was created. Its state, results and incidents stay, and so do its channels,
+ * which are changed on their own. The new settings are tried on the next tick.
+ */
+export async function updateMonitor(
+  db: Database,
+  monitorId: string,
+  input: MonitorInput,
+  options: { now?: Date } = {},
+): Promise<UpdateMonitorResult> {
+  const now = options.now ?? new Date();
+  const parsed = parseMonitorInput(input);
+  if (!parsed.ok) return parsed;
+  if (!isMonitorId(monitorId)) return { ok: false, notFound: true };
+
+  const updated = await db
+    .update(schema.monitors)
+    .set({ ...parsed.monitor, nextCheckAt: now })
+    .where(eq(schema.monitors.id, monitorId))
+    .returning({ id: schema.monitors.id });
+  return updated.length > 0 ? { ok: true } : { ok: false, notFound: true };
+}
+
+/**
+ * Deletes a monitor with its results, aggregates and incidents. Returns false
+ * when there was no such monitor. Notifications already sent stay in the
+ * history, which keeps the monitor's name.
+ */
+export async function deleteMonitor(db: Database, monitorId: string): Promise<boolean> {
+  if (!isMonitorId(monitorId)) return false;
+  const deleted = await db
+    .delete(schema.monitors)
+    .where(eq(schema.monitors.id, monitorId))
+    .returning({ id: schema.monitors.id });
+  return deleted.length > 0;
+}
+
+export type TestMonitorResult =
+  { ok: true; check: CheckVerdict } | { ok: false; invalid: MonitorField[] };
+
+/**
+ * Tries settings out before they are saved: one check, judged as a real one
+ * would be, and nothing stored. A single attempt, so the answer comes quickly:
+ * a failure here is what the first of the monitor's attempts would see.
+ */
+export async function testMonitor(
+  input: MonitorInput,
+  options: { now?: Date; runCheck?: CheckRunner } = {},
+): Promise<TestMonitorResult> {
+  const parsed = parseMonitorInput(input);
+  if (!parsed.ok) return parsed;
+  const { config, timeoutSeconds, slowThresholdMs, certExpiryDays } = parsed.monitor;
+
+  const outcome = await runSafely(options.runCheck ?? runHttpCheck, { ...config, timeoutSeconds });
+  const verdict = judge({ slowThresholdMs, certExpiryDays }, outcome, options.now ?? new Date());
+  return { ok: true, check: verdict };
+}
+
+const MONITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether the text can be a monitor's id. One that cannot matches nothing, and asking the database would be an error. */
+export function isMonitorId(text: string): boolean {
+  return MONITOR_ID.test(text);
+}
+
+type MonitorRow = typeof schema.monitors.$inferSelect;
+
+const toMonitor = (row: MonitorRow): Monitor => ({
+  id: row.id,
+  name: row.name,
+  url: row.config.url,
+  intervalSeconds: row.intervalSeconds,
+  timeoutSeconds: row.timeoutSeconds,
+  acceptedStatusCodes: row.config.acceptedStatusCodes,
+  expectedText: row.config.expectedText,
+  retries: row.retries,
+  slowThresholdMs: row.slowThresholdMs,
+  certExpiryDays: row.certExpiryDays,
+  status: row.status,
+  lastCheckedAt: row.lastCheckedAt,
+  lastLatencyMs: row.lastLatencyMs,
+  lastMessage: row.lastMessage,
+});
+
+/** One monitor with its current state, or null when there is none with that id. */
+export async function getMonitor(db: Database, monitorId: string): Promise<Monitor | null> {
+  if (!isMonitorId(monitorId)) return null;
+  const [row] = await db.select().from(schema.monitors).where(eq(schema.monitors.id, monitorId));
+  return row ? toMonitor(row) : null;
 }
 
 /** Every monitor with its current state, oldest first. */
@@ -154,22 +275,7 @@ export async function listMonitors(db: Database): Promise<Monitor[]> {
     .select()
     .from(schema.monitors)
     .orderBy(asc(schema.monitors.createdAt), asc(schema.monitors.id));
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    url: row.config.url,
-    intervalSeconds: row.intervalSeconds,
-    timeoutSeconds: row.timeoutSeconds,
-    acceptedStatusCodes: row.config.acceptedStatusCodes,
-    expectedText: row.config.expectedText,
-    retries: row.retries,
-    slowThresholdMs: row.slowThresholdMs,
-    certExpiryDays: row.certExpiryDays,
-    status: row.status,
-    lastCheckedAt: row.lastCheckedAt,
-    lastLatencyMs: row.lastLatencyMs,
-    lastMessage: row.lastMessage,
-  }));
+  return rows.map(toMonitor);
 }
 
 /** The checks a monitor has run, oldest first. */

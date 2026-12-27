@@ -1,20 +1,12 @@
-import {
-  MAX_CERT_EXPIRY_DAYS,
-  MAX_INTERVAL_SECONDS,
-  MAX_RETRIES,
-  MAX_SLOW_THRESHOLD_MS,
-  MAX_TIMEOUT_SECONDS,
-  MIN_INTERVAL_SECONDS,
-  MIN_SLOW_THRESHOLD_MS,
-  MIN_TIMEOUT_SECONDS,
-  monitorDefaults,
-} from "@vigia/engine";
+import { monitorDefaults } from "@vigia/engine";
 import { listChannels } from "@vigia/notify";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { monitorLimits } from "../limits";
+import { addMonitor } from "./actions";
 import { MonitorForm } from "./monitor-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -50,24 +42,19 @@ export default async function NewMonitorPage() {
           <p className="text-muted">{t("intro")}</p>
         </div>
         <MonitorForm
+          action={addMonitor}
           channels={channels}
-          defaults={{
+          values={{
             intervalSeconds: String(monitorDefaults.intervalSeconds),
             timeoutSeconds: String(monitorDefaults.timeoutSeconds),
             acceptedStatusCodes: monitorDefaults.acceptedStatusCodes,
             retries: String(monitorDefaults.retries),
             certExpiryDays: String(monitorDefaults.certExpiryDays),
           }}
-          limits={{
-            minIntervalSeconds: MIN_INTERVAL_SECONDS,
-            maxIntervalSeconds: MAX_INTERVAL_SECONDS,
-            minTimeoutSeconds: MIN_TIMEOUT_SECONDS,
-            maxTimeoutSeconds: MAX_TIMEOUT_SECONDS,
-            maxRetries: MAX_RETRIES,
-            minSlowThresholdMs: MIN_SLOW_THRESHOLD_MS,
-            maxSlowThresholdMs: MAX_SLOW_THRESHOLD_MS,
-            maxCertExpiryDays: MAX_CERT_EXPIRY_DAYS,
-          }}
+          limits={monitorLimits}
+          submitLabel={t("submit")}
+          submittingLabel={t("submitting")}
+          cancelHref="/"
         />
       </main>
     </div>
