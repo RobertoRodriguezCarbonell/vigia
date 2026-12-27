@@ -3,6 +3,7 @@ import {
   effectiveInterval,
   getEngineStatus,
   getMonitor,
+  type HeartbeatMonitor,
   type Incident,
   listLatestChecks,
   listLatestIncidents,
@@ -15,6 +16,7 @@ import {
   type Uptime,
 } from "@vigia/engine";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -25,6 +27,7 @@ import { SiteHeader } from "@/components/site-header";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { intervalUnit, largestUnit } from "@/lib/figures";
+import { originOf } from "@/lib/origin";
 import { MonitorActions } from "./monitor-actions";
 import { ResponseTimeChart } from "./response-time-chart";
 
@@ -127,6 +130,14 @@ export default async function MonitorPage(props: {
           <>
             <Summary detail={detail} every={every} />
 
+            {detail.monitor.type === "heartbeat" && (
+              <HowToCall
+                monitor={detail.monitor}
+                origin={originOf(await headers())}
+                every={every}
+              />
+            )}
+
             {detail.uptime && (
               <section className="flex flex-col gap-4">
                 <h2 className="text-xl font-semibold tracking-tight">{t("availabilityTitle")}</h2>
@@ -134,31 +145,34 @@ export default async function MonitorPage(props: {
               </section>
             )}
 
-            <section className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-xl font-semibold tracking-tight">{t("chart.title")}</h2>
-                <nav aria-label={t("chart.rangeLabel")} className="flex gap-1 text-sm">
-                  {responseTimeRanges.map((each) => (
-                    <Link
-                      key={each}
-                      href={each === "24h" ? `/monitors/${id}` : `/monitors/${id}?range=${each}`}
-                      aria-current={each === range ? "true" : undefined}
-                      className="rounded-md px-3 py-1 text-muted transition-colors hover:text-ink aria-[current]:bg-ink aria-[current]:text-paper"
-                    >
-                      {t(`chart.range.${each}`)}
-                    </Link>
-                  ))}
-                </nav>
-              </div>
-              <ResponseTimeChart
-                range={range}
-                slowThresholdMs={detail.monitor.slowThresholdMs}
-                points={detail.points.map((point) => ({
-                  ...point,
-                  from: point.from.toISOString(),
-                }))}
-              />
-            </section>
+            {/* A heartbeat is a call that arrived: there is no answer to time. */}
+            {detail.monitor.type !== "heartbeat" && (
+              <section className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <h2 className="text-xl font-semibold tracking-tight">{t("chart.title")}</h2>
+                  <nav aria-label={t("chart.rangeLabel")} className="flex gap-1 text-sm">
+                    {responseTimeRanges.map((each) => (
+                      <Link
+                        key={each}
+                        href={each === "24h" ? `/monitors/${id}` : `/monitors/${id}?range=${each}`}
+                        aria-current={each === range ? "true" : undefined}
+                        className="rounded-md px-3 py-1 text-muted transition-colors hover:text-ink aria-[current]:bg-ink aria-[current]:text-paper"
+                      >
+                        {t(`chart.range.${each}`)}
+                      </Link>
+                    ))}
+                  </nav>
+                </div>
+                <ResponseTimeChart
+                  range={range}
+                  slowThresholdMs={detail.monitor.slowThresholdMs}
+                  points={detail.points.map((point) => ({
+                    ...point,
+                    from: point.from.toISOString(),
+                  }))}
+                />
+              </section>
+            )}
 
             <section className="flex flex-col gap-4">
               <h2 className="text-xl font-semibold tracking-tight">{t("incidents.title")}</h2>
@@ -236,6 +250,50 @@ export default async function MonitorPage(props: {
   );
 }
 
+/** The address a heartbeat monitor's job has to call, and ways to call it that can be copied. */
+async function HowToCall(props: {
+  monitor: HeartbeatMonitor;
+  origin: string;
+  every: (seconds: number) => string;
+}) {
+  const t = await getTranslations("MonitorDetail.heartbeat");
+  const { monitor } = props;
+  const url = `${props.origin}/api/heartbeat/${monitor.token}`;
+  // Quiet unless it fails, and patient with a network that blinks.
+  const call = `curl -fsS -m 10 --retry 3 ${url}`;
+  const examples = [
+    { label: t("address"), text: url },
+    { label: t("script"), text: call },
+    // Only when the job ends well: a backup that failed must not say it ran.
+    { label: t("cron"), text: `0 3 * * * /usr/local/bin/backup.sh && ${call}` },
+  ];
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-xl font-semibold tracking-tight">{t("title")}</h2>
+      <p className="text-muted">{t("intro")}</p>
+      <dl className="flex flex-col gap-4">
+        {examples.map((example) => (
+          <div key={example.label} className="flex flex-col gap-1.5">
+            <dt className="text-sm font-medium">{example.label}</dt>
+            <dd>
+              <pre className="overflow-x-auto rounded-md border border-line px-3 py-2 font-mono text-sm">
+                <code>{example.text}</code>
+              </pre>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-sm text-muted">
+        {t("window", {
+          interval: props.every(monitor.intervalSeconds),
+          graceSeconds: monitor.graceSeconds,
+        })}{" "}
+        {t("secret")}
+      </p>
+    </section>
+  );
+}
+
 // Paused is a hollow dot: nothing is being watched.
 const toneClass = {
   pending: "bg-pending",
@@ -259,7 +317,9 @@ async function Summary(summary: { detail: Detail; every: (seconds: number) => st
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight break-words">{monitor.name}</h1>
-        <span className="font-mono text-sm break-all text-muted">{monitor.address}</span>
+        {monitor.type !== "heartbeat" && (
+          <span className="font-mono text-sm break-all text-muted">{monitor.address}</span>
+        )}
       </div>
 
       <div className="flex flex-col gap-1">
@@ -277,10 +337,14 @@ async function Summary(summary: { detail: Detail; every: (seconds: number) => st
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : tDashboard("firstCheckSoon")}
+            : tDashboard(monitor.type === "heartbeat" ? "firstCallPending" : "firstCheckSoon")}
         </span>
         {!paused &&
-          (checked.slower ? (
+          (monitor.type === "heartbeat" ? (
+            <span className="text-sm text-muted">
+              {tDashboard("expectedEvery", { interval: summary.every(monitor.intervalSeconds) })}
+            </span>
+          ) : checked.slower ? (
             <span className="text-sm text-degraded">
               {tDashboard("checkedEverySlower", {
                 effective: summary.every(checked.seconds),

@@ -8,6 +8,7 @@
     "addMonitor": "Add monitor",
     "empty": "No monitors yet. Add the first one to start watching a site.",
     "firstCheckSoon": "First check in a few seconds",
+    "firstCallPending": "Waiting for the first call",
     "latency": "{ms} ms",
     "status": {
       "pending": "Pending",
@@ -38,6 +39,7 @@
     },
     "checkedEvery": "Checked every {interval}",
     "checkedEverySlower": "Checked every {effective}, not every {configured} as set.",
+    "expectedEvery": "Expects a call every {interval}",
     "whySlower": "Why, and how to fix it"
   },
   "Interval": {
@@ -69,6 +71,10 @@
       "redis": {
         "label": "Redis",
         "help": "Connects and sends PING."
+      },
+      "heartbeat": {
+        "label": "Heartbeat",
+        "help": "Waits for a job or a backup to call an address when it finishes."
       }
     },
     "fields": {
@@ -107,6 +113,11 @@
         "label": "Give up after (seconds)",
         "help": "How long to wait for an answer before counting it as down.",
         "error": "Enter a whole number between {minTimeoutSeconds} and {maxTimeoutSeconds}."
+      },
+      "graceSeconds": {
+        "label": "Grace time (seconds)",
+        "help": "How late a call may be before the job counts as down.",
+        "error": "Enter a whole number between 0 and {maxGraceSeconds}."
       },
       "acceptedStatusCodes": {
         "label": "Accepted status codes",
@@ -174,6 +185,21 @@
         },
         "notSaved": "Nothing was saved. This was a single attempt: a real check retries before it calls the service down."
       }
+    },
+    "heartbeat": {
+      "fields": {
+        "name": {
+          "label": "Name",
+          "help": "What the job is, such as Nightly backup.",
+          "error": "Enter a name, up to 100 characters."
+        },
+        "intervalSeconds": {
+          "label": "Expect a call every (seconds)",
+          "help": "How often the job runs. At least {minIntervalSeconds} seconds.",
+          "error": "Enter a whole number between {minIntervalSeconds} and {maxIntervalSeconds}."
+        }
+      },
+      "afterSaving": "Once it is saved, the monitor's page shows the address the job has to call."
     }
   },
   "EditMonitor": {
@@ -195,6 +221,15 @@
     "deleteConfirm": "Delete the monitor “{name}”? Its results and incidents are deleted with it.",
     "notifications": "Notifications",
     "paused": "This monitor is paused, so it is not being checked. The time it stays paused counts as no data: neither up nor down.",
+    "heartbeat": {
+      "title": "How to call it",
+      "intro": "Have the job call this address when it finishes well. Any GET or POST request counts, with nothing in it.",
+      "address": "Address",
+      "script": "From a script",
+      "cron": "From cron, after the job",
+      "window": "It is expected every {interval}. The monitor goes down when a call is more than {graceSeconds, plural, =0 {a moment} one {# second} other {# seconds}} late, and the next call brings it back up.",
+      "secret": "Whoever has this address can say the job ran, so treat it as a password."
+    },
     "availabilityTitle": "Availability",
     "chart": {
       "title": "Response time",

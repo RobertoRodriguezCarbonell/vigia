@@ -154,6 +154,36 @@ describe("reading the new monitor form", () => {
     });
   });
 
+  describe("for a heartbeat monitor", () => {
+    it("reads the name, how often a call is expected and how late it may be", () => {
+      const input = readMonitorForm(
+        form({ type: "heartbeat", name: "Backup", intervalSeconds: "3600", graceSeconds: "300" }),
+      );
+
+      expect(input).toEqual({
+        type: "heartbeat",
+        name: "Backup",
+        intervalSeconds: 3600,
+        graceSeconds: 300,
+      });
+    });
+
+    it("leaves out what a monitor that waits to be called does not have", () => {
+      const input = readMonitorForm(
+        form({
+          type: "heartbeat",
+          name: "Backup",
+          timeoutSeconds: "10",
+          retries: "2",
+          slowThresholdMs: "500",
+          url: "https://example.com",
+        }),
+      );
+
+      expect(input).toEqual({ type: "heartbeat", name: "Backup" });
+    });
+  });
+
   it("reads a type it does not know as HTTP", () => {
     expect(readMonitorForm(form({ type: "smoke-signals", url: "https://example.com" }))).toEqual({
       url: "https://example.com",

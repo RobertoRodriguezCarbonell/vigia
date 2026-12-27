@@ -26,7 +26,7 @@ export const ticks = pgTable(
   (table) => [index("ticks_ran_at_idx").on(table.ranAt)],
 );
 
-export type MonitorType = "http" | "tcp" | "postgres" | "redis";
+export type MonitorType = "http" | "tcp" | "postgres" | "redis" | "heartbeat";
 
 /**
  * `pending` until the first check finishes. `degraded` answers, but slowly or
@@ -62,13 +62,24 @@ export type SealedMonitorConfig = {
   sealed: string;
 };
 
-export type MonitorConfig = HttpMonitorConfig | TcpMonitorConfig | SealedMonitorConfig;
+/**
+ * What a heartbeat monitor needs to know. It checks nothing: something outside
+ * calls its address when it has done its work, every `intervalSeconds`.
+ */
+export type HeartbeatMonitorConfig = {
+  /** How late a call may be before the monitor counts as down. */
+  graceSeconds: number;
+};
+
+export type MonitorConfig =
+  HttpMonitorConfig | TcpMonitorConfig | SealedMonitorConfig | HeartbeatMonitorConfig;
 
 /** A monitor's type with the settings that go with it. The two columns are only ever written together. */
 export type MonitorTarget =
   | { type: "http"; config: HttpMonitorConfig }
   | { type: "tcp"; config: TcpMonitorConfig }
-  | { type: "postgres" | "redis"; config: SealedMonitorConfig };
+  | { type: "postgres" | "redis"; config: SealedMonitorConfig }
+  | { type: "heartbeat"; config: HeartbeatMonitorConfig };
 
 export const monitors = pgTable(
   "monitors",
@@ -86,8 +97,18 @@ export const monitors = pgTable(
     /** A certificate expiring within this many days is degraded. Only HTTP monitors read one. */
     certExpiryDays: integer("cert_expiry_days").notNull().default(14),
     status: text("status").$type<MonitorStatus>().notNull().default("pending"),
-    /** A tick claims the monitor by pushing this into the future. */
+    /**
+     * A tick claims the monitor by pushing this into the future. For a
+     * heartbeat monitor it is when the next call stops being on time.
+     */
     nextCheckAt: timestamp("next_check_at", { withTimezone: true, mode: "date" }).notNull(),
+    /**
+     * Only heartbeat monitors have one: whoever calls the heartbeat address
+     * with it is that monitor's job. Random, and unique among monitors.
+     */
+    heartbeatToken: text("heartbeat_token").unique(),
+    /** When the heartbeat address was last called. */
+    lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true, mode: "date" }),
     // The latest result, repeated here so listing monitors needs no join.
     lastCheckedAt: timestamp("last_checked_at", { withTimezone: true, mode: "date" }),
     lastLatencyMs: integer("last_latency_ms"),
@@ -204,7 +225,8 @@ export type Notification = {
   event: NotificationEvent;
   /**
    * `url` is the monitor's address: for a TCP monitor, `tcp://host:port`; for a
-   * database, its connection string without the password.
+   * database, its connection string without the password; for a heartbeat
+   * monitor, just `heartbeat`, since its real address works as a password.
    */
   monitor: { id: string; name: string; type: MonitorType; url: string };
   status: CheckStatus;

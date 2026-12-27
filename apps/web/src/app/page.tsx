@@ -112,11 +112,18 @@ export default async function DashboardPage() {
                       >
                         {monitor.name}
                       </Link>
-                      <span className="truncate font-mono text-sm text-muted">
-                        {monitor.address}
-                      </span>
+                      {monitor.type !== "heartbeat" && (
+                        <span className="truncate font-mono text-sm text-muted">
+                          {monitor.address}
+                        </span>
+                      )}
                       {monitor.status !== "paused" &&
-                        (checked.slower ? (
+                        (monitor.type === "heartbeat" ? (
+                          // Nothing goes out to check it, so the engine's pace does not change what is expected.
+                          <span className="text-sm text-muted">
+                            {t("expectedEvery", { interval: every(monitor.intervalSeconds) })}
+                          </span>
+                        ) : checked.slower ? (
                           <span className="text-sm text-degraded">
                             {t("checkedEverySlower", {
                               effective: every(checked.seconds),
@@ -156,7 +163,7 @@ export default async function DashboardPage() {
                             ]
                               .filter(Boolean)
                               .join(" · ")
-                          : t("firstCheckSoon")}
+                          : t(monitor.type === "heartbeat" ? "firstCallPending" : "firstCheckSoon")}
                       </span>
                       {outageFree && (
                         <span className="text-sm text-muted">

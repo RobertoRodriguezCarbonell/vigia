@@ -18,6 +18,8 @@ const PUBLIC = new Set([
   // Not for browsers: the first asks for VIGIA_TICK_SECRET, the second only exists on Vercel, where it has no public address.
   "app/api/tick/route.ts",
   "app/api/tick/schedule/route.ts",
+  // Called by scheduled jobs, where nobody is signed in: the token in the address is what lets them.
+  "app/api/heartbeat/[token]/route.ts",
 ]);
 
 function sourceFiles(dir: string): string[] {
