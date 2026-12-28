@@ -10,8 +10,8 @@ if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
-  // A self-contained server for the Docker image.
-  output: "standalone",
+  // A self-contained server for the Docker image. Vercel packages the app itself.
+  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
   transpilePackages: ["@vigia/auth", "@vigia/db", "@vigia/engine", "@vigia/notify"],
 };
