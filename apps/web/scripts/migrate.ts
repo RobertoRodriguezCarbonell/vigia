@@ -2,10 +2,19 @@
  * Applies the pending database migrations and stops the build when it cannot.
  * Vercel runs it before `next build` (see vercel.json): there the server has
  * no migration files on disk to apply when it starts, and a version that
- * needs a newer database must not go live without it.
+ * needs a newer database must not go live without it. Only a production
+ * deployment migrates; a preview leaves the database as it is.
  */
 import { migrate } from "@vigia/db";
-import { migrationDatabaseUrl } from "../src/lib/migration-url";
+import { buildMayMigrate, migrationDatabaseUrl } from "../src/lib/migration-url";
+
+if (!buildMayMigrate(process.env)) {
+  console.log(
+    "Not a production deployment: the database migrations are not applied. " +
+      "Set VIGIA_MIGRATE_PREVIEWS=1 if previews have a database of their own.",
+  );
+  process.exit(0);
+}
 
 const databaseUrl = migrationDatabaseUrl(process.env);
 if (!databaseUrl) {

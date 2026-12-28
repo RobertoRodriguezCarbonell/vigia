@@ -80,6 +80,12 @@ database (`DATABASE_URL_UNPOOLED`, which Neon's integration sets next to
 does not keep. With a database you connect yourself, `DATABASE_URL` alone is
 enough.
 
+Only a production deployment changes the database. A preview deployment is
+built from a branch that has not been accepted yet, so it applies nothing,
+even when it shares the production database. If your previews have a database
+of their own (Neon can create a branch for each), set
+`VIGIA_MIGRATE_PREVIEWS=1` for the Preview environment and they migrate it.
+
 There is no worker on Vercel: a schedule declared in `apps/web/vercel.json`
 runs the checks, every 15 minutes on the Hobby plan. To check more often
 without paying for Pro, let a free outside scheduler call the tick endpoint:
