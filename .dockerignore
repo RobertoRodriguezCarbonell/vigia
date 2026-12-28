@@ -8,3 +8,5 @@
 !.env.example
 .scratch
 docs
+apps/web/e2e
+**/test-results

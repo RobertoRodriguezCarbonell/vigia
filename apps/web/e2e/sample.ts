@@ -2,6 +2,8 @@
 export const sample = {
   pageName: "Acme status",
   setupCode: "an-e2e-setup-code",
+  /** What lets a test run the engine, through the tick endpoint. */
+  tickSecret: "an-e2e-tick-secret",
   admin: { email: "owner@example.test", password: "an-e2e-password-for-the-owner" },
   /** What the owner adds in the setup wizard. */
   firstMonitor: { url: "https://tienda.example.com", name: "Tienda" },

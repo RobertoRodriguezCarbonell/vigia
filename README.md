@@ -1,23 +1,77 @@
 # Vigía
 
 Open-source, self-hosted uptime monitor for websites, APIs, databases and
-services. You run it on your own infrastructure: a VPS with Docker, or
-Vercel + Neon.
+scheduled jobs. It checks them again and again, tells you when one stops
+answering, and can show your customers a status page. You run it on your own
+infrastructure: a server with Docker, or Vercel + Neon.
 
-> Early days: the foundations are in place, monitors are not yet. "Vigía" is a
-> working name. Work is tracked in the [issues](../../issues).
+![The dashboard: each monitor with how it is doing now and its availability](docs/screenshots/dashboard.png)
 
-## Run it with Docker
+| A monitor                                                                                     | The public status page                                                                                        |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| ![A monitor's page: availability, response times and incidents](docs/screenshots/monitor.png) | ![The status page: each service, its last 90 days and the recent incidents](docs/screenshots/status-page.png) |
 
-You need Docker. Then:
+- **Checks** websites and APIs, TCP ports, Postgres and Redis, DNS records,
+  and heartbeats from scheduled jobs.
+- **Tells you** by email, Discord, Slack, Telegram or a webhook, only when
+  something changes.
+- **Keeps the history**: incidents with how long they lasted, availability
+  over 90 days, response times.
+- **Shows a status page** to whoever you want, with nothing on it you did not
+  choose to publish.
+- In English and Spanish. One admin account, a setup wizard, no telemetry.
+
+"Vigía" is a working name. What changed in each version is in the
+[changelog](CHANGELOG.md).
+
+## Install
+
+### With Docker
+
+You need a machine with Docker. Get the two files that describe the
+installation, and fill in the second:
 
 ```sh
-cp .env.example .env   # and fill in the values it explains
-docker compose up
+curl -O https://raw.githubusercontent.com/RobertoRodriguezCarbonell/vigia/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/RobertoRodriguezCarbonell/vigia/main/.env.example
 ```
 
-Open http://localhost:3000. That one command starts the web app, the worker
-and Postgres, and applies the database migrations.
+`.env` explains each value. Three of them you have to set: `POSTGRES_PASSWORD`,
+`VIGIA_SECRET` and `VIGIA_SETUP_CODE`. Then:
+
+```sh
+docker compose pull   # the published image
+docker compose up -d
+```
+
+Open http://localhost:3000. That starts the web app, the worker that runs the
+checks and Postgres, and applies the database migrations. To update, set
+`VIGIA_VERSION` in `.env` to the version you want, or leave it out for the
+latest, and run the same two commands again.
+
+From a clone of this repository, `docker compose up` alone builds the image
+from the source instead of fetching it.
+
+### On Vercel + Neon
+
+> This path has not been through a full test on Vercel yet. The pieces are in
+> place and described here as they are meant to work; a deploy button and a
+> tested guide are still to come.
+
+1. Create a Postgres database on [Neon](https://neon.tech) and copy its
+   connection string.
+2. Import this repository in Vercel, with `apps/web` as the root directory.
+3. Set three environment variables: `DATABASE_URL` (Neon's connection
+   string), `VIGIA_SECRET` (at least 32 random characters) and
+   `VIGIA_SETUP_CODE` (at least 12).
+4. Deploy. The database migrations are applied when the app starts.
+
+There is no worker on Vercel: a schedule declared in `apps/web/vercel.json`
+runs the checks, every 15 minutes on the Hobby plan. See
+[How often monitors are checked](#how-often-monitors-are-checked) for how to
+check more often.
+
+### The first time
 
 The first time, a short wizard takes you from an empty installation to a
 working monitor:
@@ -31,7 +85,9 @@ working monitor:
 
 The wizard is only there until the account exists.
 
-The web app only answers on the machine it runs on, because it speaks plain
+### Reaching it from other machines
+
+With Docker, the web app only answers on the machine it runs on, because it speaks plain
 HTTP. To reach it from other machines, put it behind an HTTPS proxy, or set
 `WEB_BIND=0.0.0.0` in `.env` on a network you trust. The proxy must send
 `X-Forwarded-Proto: https`, so the session cookie is marked HTTPS-only.
@@ -271,6 +327,33 @@ test**: the monitor in a test is made up. Answer with any 2xx within 10
 seconds; anything else, a redirect included, counts as a failure. A retry
 carries the same `id`, so use it to ignore a notification you already handled.
 
+## Known limits
+
+Things this version does not do, so they do not come as a surprise:
+
+- **Monitors can point at your own network.** There is no restriction on where
+  a monitor may point, beyond the link-local and cloud metadata addresses no
+  check reaches. Whoever has the admin account can make Vigía connect to
+  anything its server can reach. See
+  [Where a website check may go](#where-a-website-check-may-go).
+- **No suppression of alerts when Vigía's own network fails.** If the machine
+  running the checks loses its connection, every monitor goes down and each
+  one is announced. Vigía cannot tell that the fault is on its side.
+- **On Vercel's Hobby plan, checks run every 15 minutes at most**, whatever
+  interval a monitor asks for. The dashboard says so on each monitor it
+  affects, and Settings shows how to check more often.
+- **Checks come from one place**: the server Vigía runs on. A site that is
+  down for everyone else but reachable from there shows as up.
+- **One admin account.** No teams, roles or public API.
+- **The status page is automatic.** Incidents cannot be written or edited by
+  hand, and there are no maintenance windows.
+- **A DNS monitor sees what the resolver's cache has**, so a changed record
+  shows when its TTL runs out.
+
+## Contributing
+
+Bugs, ideas and changes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Develop
 
 You need Node 22.9 or newer, pnpm and Docker.
@@ -316,6 +399,20 @@ pnpm --filter @vigia/web exec playwright install chromium
 ```
 
 Or use a Chrome you already have: `E2E_BROWSER_CHANNEL=chrome pnpm test:e2e`.
+
+The pictures at the top of this file are taken from an installation made for
+them (`apps/web/e2e/showcase.ts`). When a screen they show changes, take them
+again with `pnpm --filter @vigia/web screenshots`.
+
+### Releasing a version
+
+1. Set the version in the root `package.json` and add its section to
+   `CHANGELOG.md`.
+2. Once that is on `main`, tag it: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The tag starts a workflow that publishes the Docker image to the GitHub
+container registry as `0.1.0`, `0.1` and `latest`, and creates the release
+with that version's notes from the changelog.
 
 ## What is where
 

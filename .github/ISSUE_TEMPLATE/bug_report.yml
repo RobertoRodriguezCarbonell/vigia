@@ -1,0 +1,46 @@
+name: Something is not working
+description: Vigía does something wrong, or does not do what it says.
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what Vigía did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be seen again?
+      description: The steps that lead to it, starting from a screen anyone can reach.
+      placeholder: |
+        1. Add a TCP monitor for…
+        2. Wait for the first check
+        3. The dashboard shows…
+  - type: dropdown
+    id: target
+    attributes:
+      label: How do you run Vigía?
+      options:
+        - Docker Compose
+        - Docker, another way
+        - Vercel + Neon
+        - From source (pnpm dev)
+        - Another way
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image's tag, or the commit you are on.
+      placeholder: "0.1.0"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Anything from the logs?
+      description: >-
+        What the web app or the worker printed around that time. Take out
+        addresses, passwords and anything else you would not publish.
+      render: text

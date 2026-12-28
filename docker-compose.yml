@@ -2,9 +2,11 @@
 name: vigia
 
 # Web and worker are the same image with a different command.
+# `docker compose pull` fetches the published image; without it, the first
+# `docker compose up` builds it from this checkout.
 x-app: &app
   build: .
-  image: vigia:local
+  image: ghcr.io/robertorodriguezcarbonell/vigia:${VIGIA_VERSION:-latest}
   restart: unless-stopped
   environment:
     DATABASE_URL: postgres://vigia:${POSTGRES_PASSWORD:-vigia}@postgres:5432/vigia

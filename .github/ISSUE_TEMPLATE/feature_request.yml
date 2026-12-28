@@ -1,0 +1,21 @@
+name: An idea
+description: Something Vigía could do, or do better.
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation you are in, more than the feature you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you picture it working. A rough idea is fine.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you manage today?
+      description: What you do instead for now, if anything.
