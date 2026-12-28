@@ -1,6 +1,9 @@
-/** Applies pending database migrations when the server starts. */
+/** Applies pending database migrations when the server starts, where there is a server. */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // On Vercel the build applies them (scripts/migrate.ts): a function has no
+  // migration files on disk, and would try again on every cold start.
+  if (process.env.VERCEL) return;
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return;
 

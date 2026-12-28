@@ -1,5 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "buildCommand": "pnpm run build:vercel",
   "functions": {
     "src/app/api/tick/schedule/route.ts": {
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]

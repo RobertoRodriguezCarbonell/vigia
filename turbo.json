@@ -2,6 +2,7 @@
   "$schema": "https://turbo.build/schema.json",
   "globalEnv": [
     "DATABASE_URL",
+    "DATABASE_URL_UNPOOLED",
     "VERCEL",
     "VIGIA_MIGRATIONS_DIR",
     "VIGIA_RESET_CODE",

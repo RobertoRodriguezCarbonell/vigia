@@ -3,6 +3,12 @@
 What changed in each version of Vigía, newest first. The notes of a release
 are the section of its version here.
 
+## Unreleased
+
+- **Vercel + Neon:** a deploy button in the README creates the project and
+  the database. Each deployment applies the database migrations before it
+  builds, through the database's direct address, and stops if they fail.
+
 ## [0.1.0]
 
 The first version: a self-hosted uptime monitor you can run with Docker.

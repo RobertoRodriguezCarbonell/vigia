@@ -54,22 +54,46 @@ from the source instead of fetching it.
 
 ### On Vercel + Neon
 
-> This path has not been through a full test on Vercel yet. The pieces are in
-> place and described here as they are meant to work; a deploy button and a
-> tested guide are still to come.
+> This path has not been through a real deployment yet, and what it uses of
+> the free plans has not been measured. A tested guide and a recommended
+> cadence are still to come.
 
-1. Create a Postgres database on [Neon](https://neon.tech) and copy its
-   connection string.
-2. Import this repository in Vercel, with `apps/web` as the root directory.
-3. Set three environment variables: `DATABASE_URL` (Neon's connection
-   string), `VIGIA_SECRET` (at least 32 random characters) and
-   `VIGIA_SETUP_CODE` (at least 12).
-4. Deploy. The database migrations are applied when the app starts.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FRobertoRodriguezCarbonell%2Fvigia&root-directory=apps%2Fweb&project-name=vigia&repository-name=vigia&env=VIGIA_SECRET%2CVIGIA_SETUP_CODE&envDescription=VIGIA_SECRET%3A%20at%20least%2032%20random%20characters.%20VIGIA_SETUP_CODE%3A%20at%20least%2012%2C%20asked%20once%20to%20create%20the%20admin%20account.&envLink=https%3A%2F%2Fgithub.com%2FRobertoRodriguezCarbonell%2Fvigia%23on-vercel--neon&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+
+The button copies this repository to your GitHub account, creates the Vercel
+project from `apps/web`, creates a Postgres database on
+[Neon](https://neon.tech) and connects it, and asks for two values:
+
+- `VIGIA_SECRET`: at least 32 random characters, for example from
+  `openssl rand -hex 32`.
+- `VIGIA_SETUP_CODE`: at least 12 characters. It is asked once, to create the
+  admin account.
+
+To do it by hand instead: import the repository in Vercel with `apps/web` as
+the root directory, connect a Neon database from the project's **Storage**
+tab, set those two variables and deploy.
+
+Each deployment applies the pending database migrations before it builds, and
+does not go live if they fail. They go through the direct address of the
+database (`DATABASE_URL_UNPOOLED`, which Neon's integration sets next to
+`DATABASE_URL`), because a migration holds a lock that a connection pooler
+does not keep. With a database you connect yourself, `DATABASE_URL` alone is
+enough.
 
 There is no worker on Vercel: a schedule declared in `apps/web/vercel.json`
-runs the checks, every 15 minutes on the Hobby plan. See
-[How often monitors are checked](#how-often-monitors-are-checked) for how to
-check more often.
+runs the checks, every 15 minutes on the Hobby plan. To check more often
+without paying for Pro, let a free outside scheduler call the tick endpoint:
+
+1. Add `VIGIA_TICK_SECRET` to the project's environment variables (at least
+   12 characters, for example from `openssl rand -hex 32`) and redeploy.
+2. In a cron service such as [cron-job.org](https://cron-job.org), create a
+   job that requests `https://your-vigia.example/api/tick` every minute, with
+   the header `Authorization: Bearer <your secret>` and the longest timeout
+   the service allows.
+
+Both can run at once: no check runs twice. Keep in mind that every tick wakes
+the database, and a database that never sleeps uses more of Neon's free
+compute. See [How often monitors are checked](#how-often-monitors-are-checked).
 
 ### The first time
 
