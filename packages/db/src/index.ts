@@ -18,6 +18,13 @@ export type DatabaseHandle = {
 /** Opens a connection pool. Works the same against Neon and a plain Postgres. */
 export function connect(databaseUrl: string): DatabaseHandle {
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  // The server may close a connection that is waiting in the pool: Neon does
+  // when it suspends, and so does a restart. The pool drops that connection
+  // and opens another when needed, but the error it emits stops the process
+  // unless someone listens to it.
+  pool.on("error", (error) => {
+    console.warn("A database connection in the pool was closed:", error.message);
+  });
   return { db: drizzle(pool, { schema }), close: () => pool.end() };
 }
 
